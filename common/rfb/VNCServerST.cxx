@@ -852,9 +852,9 @@ void VNCServerST::updateSessionUsersList()
   auto sessionUsers = getSessionUsers();
   std::string json = sessionUsers.empty() ? "{\"users\":[]}" : formatUsersToJson(sessionUsers);
   json = json.substr(0, json.rfind('}'));
-  json += fmt::format(",\"display\":{{\"w\":{},\"h\":{},\"locked\":{}}}}}",
-                      pb ? pb->width() : 0, pb ? pb->height() : 0,
-                      sizeLocked ? "true" : "false");
+  json += ",\"display\":{\"w\":" + std::to_string(pb ? pb->width() : 0) +
+          ",\"h\":" + std::to_string(pb ? pb->height() : 0) +
+          ",\"locked\":" + (sizeLocked ? "true" : "false") + "}}";
   apimessager->mainUpdateSessionsInfo(json);
 }
 
