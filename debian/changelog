@@ -1,3 +1,12 @@
+kasmvnc (1.5.2-1+libre2) unstable; urgency=medium
+
+  * KasmVNCLibre: the desktop size is set once at connect within a size
+    policy (DesktopMinSize, DesktopMaxSize, DesktopMaxArea), locked after
+    SizeLockSettleMs and unlocked after SizeUnlockIdleSec without a viewer;
+    /api/get_sessions reports display w, h and locked.
+
+ -- Mahdi Baghbani <mahdi-baghbani@azadehafzar.io>  Tue, 15 Dec 2026 17:30:00 +0000
+
 kasmvnc (1.5.2-1+libre1) unstable; urgency=medium
 
   * KasmVNCLibre: KasmVNC 1.5.2 with our patches (session users reset and
