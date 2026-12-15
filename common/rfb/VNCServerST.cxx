@@ -830,6 +830,11 @@ void VNCServerST::updateSessionUsersList()
   if (!sessionUsers.empty()) {
     std::string sessionUsersJson = formatUsersToJson(sessionUsers);
     apimessager->mainUpdateSessionsInfo(sessionUsersJson);
+  } else {
+    // Last disconnect: reset to the canonical empty shape so
+    // /api/get_sessions signals an empty session (matches the init
+    // literal in GetAPIMessager.cxx).
+    apimessager->mainUpdateSessionsInfo("{\"users\":[]}");
   }
 }
 
