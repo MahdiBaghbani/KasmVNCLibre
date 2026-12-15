@@ -186,11 +186,9 @@ void GetAPIMessager::mainUpdateUserInfo(const uint8_t ownerConn, const uint8_t n
 
 void GetAPIMessager::mainUpdateSessionsInfo(std::string newSessionsInfo)
 {
-	 std::unique_lock<std::mutex> lock (sessionInfoMutex,std::defer_lock);
-	if (!lock.try_lock())
-		return;
+	// Block rather than skip: a skipped update leaves a stale user list.
+	std::lock_guard<std::mutex> lock(sessionInfoMutex);
 	sessionsInfo = std::move(newSessionsInfo);
-	lock.unlock();
 }
 
 // from network threads
@@ -535,8 +533,10 @@ void GetAPIMessager::netGetUsers(const char **outptr) {
 }
 
 
-const std::string_view GetAPIMessager::netGetSessions()
+std::string GetAPIMessager::netGetSessions()
 {
+	// Copy under the lock: the main thread moves a new value into sessionsInfo.
+	std::lock_guard<std::mutex> lock(sessionInfoMutex);
 	return sessionsInfo;
 }
 

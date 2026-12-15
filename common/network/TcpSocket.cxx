@@ -554,7 +554,7 @@ static void clearClipboardCb(void *messager)
 static void getSessionsCb(void *messager,  char **ptr)
 {
   GetAPIMessager *msgr =  (GetAPIMessager *) messager;
-  std::string_view sessionInfoView = msgr->netGetSessions();
+  const std::string sessionInfoView = msgr->netGetSessions();
   //Since this data is being returned to a c function using char array
   //memmoery needs to be freeded by calling function
   char *sessionInfo = (char *) calloc(sessionInfoView.size() + 1, sizeof(char));

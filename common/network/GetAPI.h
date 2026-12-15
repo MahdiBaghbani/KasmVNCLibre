@@ -62,7 +62,7 @@ namespace network {
     uint8_t netAddOrUpdateUser(const struct kasmpasswd_entry_t *entry);
     void netGetUsers(const char **ptr);
 
-    const std::string_view netGetSessions();
+    std::string netGetSessions();
     void netGetBottleneckStats(char *buf, uint32_t len);
     void netGetFrameStats(char *buf, uint32_t len);
     void netResetFrameStatsCall();
