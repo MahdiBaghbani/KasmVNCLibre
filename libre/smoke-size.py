@@ -87,11 +87,11 @@ class Viewer:
         return out
 
     def next_message(self):
-        """Returns (reason, result, w, h) for an ExtendedDesktopSize rect, else None."""
+        """Returns the (reason, result, w, h) of every ExtendedDesktopSize rect in the message."""
         t = self.read(1)[0]
         if t == 0:
             self.read(1)
-            found = None
+            found = []
             for _ in range(struct.unpack(">H", self.read(2))[0]):
                 x, y, w, h, enc = struct.unpack(">HHHHi", self.read(12))
                 if enc == 0:
@@ -99,27 +99,29 @@ class Viewer:
                 elif enc == -308:
                     n = self.read(4)[0]
                     self.read(16 * n)
-                    found = (x, y, w, h)
+                    found.append((x, y, w, h))
                 elif enc != -223:
                     raise ValueError(f"unexpected encoding {enc}")
             return found
         if t == 2:
-            return None
+            return []
         if t == 3:
             self.read(3)
             self.read(struct.unpack(">I", self.read(4))[0])
-            return None
+            return []
         raise ValueError(f"unexpected server message {t}")
 
     def resize(self, w, h):
         """SetDesktopSize with one screen; returns (result, w, h) of the reply to us."""
         self.send(struct.pack(">BxHHBxIHHHHI", 251, w, h, 1, 0, 0, 0, w, h, 0))
-        self.send(struct.pack(">BBHHHH", 3, 1, 0, 0, 1, 1))
         while True:
-            m = self.next_message()
-            if m and m[0] == 1:            # reasonClient
-                print(f"SetDesktopSize {w}x{h} -> result {m[1]}, {m[2]}x{m[3]}", flush=True)
-                return m[1], m[2], m[3]
+            # The reply rides on a FramebufferUpdate, which the server only sends on request.
+            self.send(struct.pack(">BBHHHH", 3, 1, 0, 0, 1, 1))
+            # One update can carry several: the server's own notice (reason 0) and our reply (reason 1).
+            for m in self.next_message():
+                if m[0] == 1:              # reasonClient
+                    print(f"SetDesktopSize {w}x{h} -> result {m[1]}, {m[2]}x{m[3]}", flush=True)
+                    return m[1], m[2], m[3]
 
     def close(self):
         self.s.close()
@@ -164,8 +166,9 @@ check(len(s["users"]) == 1 and s["display"] == {"w": 4096, "h": 1078, "locked": 
 r = subprocess.run(["xrandr", "-display", ":1", "--fb", "1000x700"], capture_output=True, text=True)
 print("xrandr --fb 1000x700:", r.returncode, (r.stdout + r.stderr).strip(), flush=True)
 check(r.returncode != 0, "xrandr --fb 1000x700 fails after the lock")
-err = randr_set_screen_size(1000, 700)
-check(err == "BadValue", f"raw RRSetScreenSize 1000x700 is refused with BadValue (got {err})")
+# Growing the screen fits every CRTC and is inside the policy box, so only the size lock can refuse it.
+err = randr_set_screen_size(4096, 1200)
+check(err is not None, f"raw RRSetScreenSize 4096x1200 is refused after the lock (got {err})")
 check(x_screen_size() == (4096, 1078), "X screen is still 4096x1078")
 
 check(v.resize(1920, 1080) == (RESULT_PROHIBITED, 4096, 1078),
@@ -175,6 +178,15 @@ v.close()
 time.sleep(0.5)
 s = sessions()
 check(s["users"] == [] and s["display"]["locked"] is True, "viewer gone: still locked during the idle time")
+
+# A reconnect inside the idle time cancels the unlock: the session keeps its size, the browser scales it.
+v = Viewer()
+time.sleep(UNLOCK + 1)
+s = sessions()
+check(len(s["users"]) == 1 and s["display"] == {"w": 4096, "h": 1078, "locked": True},
+      "reconnect within the idle time keeps the lock past SizeUnlockIdleSec")
+check(v.resize(1366, 632) == (RESULT_PROHIBITED, 4096, 1078), "the reconnected viewer cannot resize")
+v.close()
 time.sleep(UNLOCK + 1)
 s = sessions()
 check(s["users"] == [] and s["display"] == {"w": 4096, "h": 1078, "locked": False},

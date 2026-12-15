@@ -1,0 +1,42 @@
+diff --git a/core/rfb.js b/core/rfb.js
+index ffa9760f..b3bee2fa 100644
+--- a/core/rfb.js
++++ b/core/rfb.js
+@@ -4447,6 +4447,17 @@ export default class RFB extends EventTargetMixin {
+          *  2 - another client requested the resize
+          */
+ 
++        // KasmVNCLibre: the server answers our size request once (applied,
++        // clamped to its size policy, or prohibited after the lock). The size
++        // is then fixed for the session, so scale it locally to fit the window:
++        // no margins, no scrollbars, no further resize requests.
++        if (this._FBU.x === 1 && this._resizeSession) {
++            Log.Info("KasmVNCLibre: desktop size fixed by the server, scaling it to the window");
++            this._resizeSession = false;
++            this._clipViewport = false;
++            this._scaleViewport = true;
++        }
++
+         // We need to handle errors when we requested the resize.
+         if (this._FBU.x === 1 && this._FBU.y !== 0) {
+             let msg = "";
+@@ -4454,10 +4465,6 @@ export default class RFB extends EventTargetMixin {
+             switch (this._FBU.y) {
+                 case 1:
+                     msg = "Resize is administratively prohibited";
+-                    this._resizeSession = false;
+-                    this._clipViewport = false;
+-                    this._scaleViewport = false;
+-                    this.updateConnectionSettings();
+                     break;
+                 case 2:
+                     msg = "Out of resources";
+@@ -4471,6 +4478,8 @@ export default class RFB extends EventTargetMixin {
+             }
+             Log.Warn("Server did not accept the resize request: "
+                      + msg);
++            this._updateClip();
++            this._updateScale();
+         } else {
+             this._resize(this._FBU.width, this._FBU.height);
+         }
