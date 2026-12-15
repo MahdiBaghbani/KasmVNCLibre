@@ -1,0 +1,17 @@
+diff --git a/core/rfb.js b/core/rfb.js
+index ffa9760f..56d12623 100644
+--- a/core/rfb.js
++++ b/core/rfb.js
+@@ -4454,9 +4454,11 @@ export default class RFB extends EventTargetMixin {
+             switch (this._FBU.y) {
+                 case 1:
+                     msg = "Resize is administratively prohibited";
++                    // KasmVNCLibre: fall back to local scale-to-fit instead of
++                    // showing the server desktop 1:1 with margins or scrollbars.
+                     this._resizeSession = false;
+                     this._clipViewport = false;
+-                    this._scaleViewport = false;
++                    this._scaleViewport = true;
+                     this.updateConnectionSettings();
+                     break;
+                 case 2:
