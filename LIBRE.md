@@ -17,7 +17,7 @@ It is licensed like upstream (GPLv2, see LICENSE.TXT). It is not affiliated with
 
 - `libre/build.sh` builds the Debian Trixie amd64 package with the upstream builder (needs docker, about 45 minutes) into `dist/` with `SHA256SUMS`.
 - `libre/smoke.sh` installs it in a clean `debian:trixie-slim` container and checks the Xvnc banner and the patched web client.
-- `.github/workflows/release.yml` does both on a tag `vX.Y.Z-libre.N` and publishes the package and `SHA256SUMS` as a GitHub release.
+- `.github/workflows/build.yml` builds and smoke-tests on every push and pull request; a tag `vX.Y.Z-libre.N` also publishes the package and `SHA256SUMS` as a GitHub release with build provenance.
 - The Debian version is `<upstream>-1+libreN`; the release asset name uses `-` instead of `+`.
 
 ## Updating from upstream

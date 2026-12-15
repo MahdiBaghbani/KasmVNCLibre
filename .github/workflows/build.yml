@@ -1,0 +1,89 @@
+name: build
+
+# Builds the Debian Trixie amd64 package on every push and pull request.
+# A tag vX.Y.Z-libre.N (e.g. v1.5.2-libre.1) also publishes it as a GitHub release.
+on:
+  push:
+    branches: [master]
+    tags: ['v*-libre.*']
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build deb (trixie, amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      # Only the web client; the upstream functional-tests submodule is private.
+      - name: Check out the web client
+        run: git submodule update --init kasmweb
+
+      - name: Free disk space for the builder images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build
+        run: libre/build.sh
+
+      - name: Smoke test
+        run: libre/smoke.sh
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: kasmvncserver-trixie-amd64
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: kasmvncserver-trixie-amd64
+          path: dist
+
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.deb
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: KasmVNCLibre ${{ github.ref_name }}
+          body: |
+            KasmVNCLibre ${{ github.ref_name }} for Debian Trixie amd64 (KasmVNC upstream release plus the changes in LIBRE.md).
+            Verify the package with `sha256sum -c SHA256SUMS` or `gh attestation verify <deb> -R ${{ github.repository }}`.
+          files: |
+            dist/*.deb
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
