@@ -70,6 +70,8 @@
 #include <rdr/types.h>
 
 #include <arpa/inet.h>
+#include <algorithm>
+#include <cmath>
 #include <fcntl.h>
 #include <filesystem>
 #include <string_view>
@@ -143,6 +145,7 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
     renderedCursorInvalid(false),
     queryConnectionHandler(nullptr), keyRemapper(&KeyRemapper::defInstance),
     lastConnectionTime(0), disableclients(false),
+    sizeLockTimer(this), sizeUnlockTimer(this),
     frameTimer(this), screenshotTimer(this), apimessager(nullptr), trackingFrameStats(0),
     clipboardId(0), sendWatermark(false), encoder_probe(encoder_probe_)
 {
@@ -265,6 +268,8 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
     }
 
     screenshotTimer.start(FIRST_SCREENSHOT_INTERVAL_MS);
+
+    setSizeLock(false);
 }
 
 VNCServerST::~VNCServerST()
@@ -522,6 +527,7 @@ void VNCServerST::setPixelBuffer(PixelBuffer* pb_, const ScreenSet& layout)
   }
 
   updateScreenshot = true;
+  updateSessionUsersList();
 }
 
 void VNCServerST::setPixelBuffer(PixelBuffer* pb_)
@@ -752,6 +758,18 @@ SConnection* VNCServerST::getSConnection(network::Socket* sock) {
 
 bool VNCServerST::handleTimeout(Timer* t)
 {
+  if (t == &sizeLockTimer) {
+    if (!sizeLocked && authClientCount() > 0)
+      setSizeLock(true);
+    return false;
+  }
+
+  if (t == &sizeUnlockTimer) {
+    if (sizeLocked && authClientCount() == 0)
+      setSizeLock(false);
+    return false;
+  }
+
   if (t == &frameTimer) {
     // We keep running until we go a full interval without any updates
     if (comparer->is_empty())
@@ -826,16 +844,93 @@ std::vector<SessionInfo> VNCServerST::getSessionUsers() {
 
 void VNCServerST::updateSessionUsersList()
 {
+  if (!apimessager)
+    return;
+
+  // Last disconnect resets users to [] so /api/get_sessions signals an
+  // empty session. display is the X screen size and whether it is locked.
   auto sessionUsers = getSessionUsers();
-  if (!sessionUsers.empty()) {
-    std::string sessionUsersJson = formatUsersToJson(sessionUsers);
-    apimessager->mainUpdateSessionsInfo(sessionUsersJson);
-  } else {
-    // Last disconnect: reset to the canonical empty shape so
-    // /api/get_sessions signals an empty session (matches the init
-    // literal in GetAPIMessager.cxx).
-    apimessager->mainUpdateSessionsInfo("{\"users\":[]}");
+  std::string json = sessionUsers.empty() ? "{\"users\":[]}" : formatUsersToJson(sessionUsers);
+  json = json.substr(0, json.rfind('}'));
+  json += fmt::format(",\"display\":{{\"w\":{},\"h\":{},\"locked\":{}}}}}",
+                      pb ? pb->width() : 0, pb ? pb->height() : 0,
+                      sizeLocked ? "true" : "false");
+  apimessager->mainUpdateSessionsInfo(json);
+}
+
+static void sizePolicyBox(int &minW, int &minH, int &maxW, int &maxH)
+{
+  if (sscanf(Server::desktopMinSize, "%dx%d", &minW, &minH) != 2) {
+    minW = 1024;
+    minH = 540;
   }
+  if (sscanf(Server::desktopMaxSize, "%dx%d", &maxW, &maxH) != 2) {
+    maxW = 4096;
+    maxH = 4096;
+  }
+}
+
+// Size policy: even sizes, aspect 2:5..5:1, then scale uniformly (never
+// crop) up to DesktopMinSize and down into DesktopMaxSize and DesktopMaxArea.
+void VNCServerST::clampDesktopSize(int &w, int &h) const
+{
+  int minW, minH, maxW, maxH;
+  sizePolicyBox(minW, minH, maxW, maxH);
+  auto evenDown = [](double v) { return (int)(v + 1e-6) & ~1; };
+  auto evenUp = [](double v) { return ((int)std::ceil(v - 1e-6) + 1) & ~1; };
+
+  w = std::max(w & ~1, 2);
+  h = std::max(h & ~1, 2);
+  if (w > 5 * h)
+    h = evenUp(w / 5.0);
+  if (5 * w < 2 * h)
+    w = evenUp(h * 2 / 5.0);
+
+  double f = std::max({1.0, (double)minW / w, (double)minH / h});
+  if (f > 1) {
+    w = evenUp(w * f);
+    h = evenUp(h * f);
+  }
+  f = std::min({1.0, (double)maxW / w, (double)maxH / h,
+                std::sqrt((double)Server::desktopMaxArea / ((double)w * h))});
+  if (f < 1) {
+    w = evenDown(w * f);
+    h = evenDown(h * f);
+  }
+}
+
+// Locked: RandR accepts only the current size, so no client, X client or
+// RandR request can resize. Unlocked: the policy box.
+void VNCServerST::setSizeLock(bool lock)
+{
+  if (lock) {
+    desktop->setScreenSizeRange(pb->width(), pb->height(), pb->width(), pb->height());
+    slog.info("Desktop size locked at %dx%d", pb->width(), pb->height());
+  } else {
+    int minW, minH, maxW, maxH;
+    sizePolicyBox(minW, minH, maxW, maxH);
+    desktop->setScreenSizeRange(minW, minH, maxW, maxH);
+    if (sizeLocked)
+      slog.info("Desktop size unlocked");
+  }
+  sizeLocked = lock;
+  updateSessionUsersList();
+}
+
+void VNCServerST::viewerJoined()
+{
+  sizeUnlockTimer.stop();
+  if (!sizeLocked && !sizeLockTimer.isStarted())
+    sizeLockTimer.start(Server::sizeLockSettleMs);
+}
+
+void VNCServerST::viewerLeft()
+{
+  if (authClientCount() > 0)
+    return;
+  sizeLockTimer.stop();
+  if (sizeLocked)
+    sizeUnlockTimer.start(Server::sizeUnlockIdleSec * 1000);
 }
 
 int VNCServerST::authClientCount() {

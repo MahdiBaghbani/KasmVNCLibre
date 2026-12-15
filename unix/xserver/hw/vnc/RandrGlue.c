@@ -71,6 +71,13 @@ int vncRandRResizeScreen(int width, int height)
                          pScreen->mmHeight * height / pScreen->height);
 }
 
+void vncRandRSetSizeRange(int minWidth, int minHeight, int maxWidth, int maxHeight)
+{
+  /* RandR rejects SetScreenSize outside this range with BadValue */
+  RRScreenSetSizeRange(screenInfo.screens[scrIdx], minWidth, minHeight,
+                       maxWidth, maxHeight);
+}
+
 void vncRandRUpdateSetTime(void)
 {
   rrScrPrivPtr rp = rrGetScrPriv(screenInfo.screens[scrIdx]);

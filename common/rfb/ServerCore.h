@@ -88,6 +88,11 @@ namespace rfb {
         static BoolParameter acceptCutText;
         static BoolParameter sendCutText;
         static BoolParameter acceptSetDesktopSize;
+        static StringParameter desktopMinSize;
+        static StringParameter desktopMaxSize;
+        static IntParameter desktopMaxArea;
+        static IntParameter sizeLockSettleMs;
+        static IntParameter sizeUnlockIdleSec;
         static BoolParameter queryConnect;
         static BoolParameter detectScrolling;
         static BoolParameter detectHorizontal;

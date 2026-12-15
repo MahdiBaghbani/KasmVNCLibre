@@ -102,6 +102,26 @@ rfb::BoolParameter rfb::Server::acceptSetDesktopSize
 ("AcceptSetDesktopSize",
  "Accept set desktop size events from clients.",
  true);
+rfb::StringParameter rfb::Server::desktopMinSize
+("DesktopMinSize",
+ "Smallest desktop size a client may request (WxH); smaller requests are scaled up",
+ "1024x540");
+rfb::StringParameter rfb::Server::desktopMaxSize
+("DesktopMaxSize",
+ "Largest desktop size a client may request (WxH); larger requests are scaled down",
+ "4096x4096");
+rfb::IntParameter rfb::Server::desktopMaxArea
+("DesktopMaxArea",
+ "Largest desktop area in pixels; larger requests are scaled down",
+ 8294400, 1);
+rfb::IntParameter rfb::Server::sizeLockSettleMs
+("SizeLockSettleMs",
+ "Lock the desktop size this many ms after the first viewer connects",
+ 2000, 0);
+rfb::IntParameter rfb::Server::sizeUnlockIdleSec
+("SizeUnlockIdleSec",
+ "Unlock the desktop size after this many seconds without a viewer",
+ 45, 0);
 rfb::BoolParameter rfb::Server::queryConnect
 ("QueryConnect",
  "Prompt the local user to accept or reject incoming connections.",

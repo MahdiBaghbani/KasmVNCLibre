@@ -196,6 +196,7 @@ void VNCSConnectionST::close(const char* reason)
       {
         server->updateSessionUsersList();
       }
+      server->viewerLeft();
   }
 
   try {
@@ -762,6 +763,8 @@ void VNCSConnectionST::clientInit(bool shared)
   if (server->apimessager && authenticated()) {
    server->updateSessionUsersList();
   }
+  if (authenticated())
+    server->viewerJoined();
 }
 
 void VNCSConnectionST::setPixelFormat(const PixelFormat& pf)
@@ -1043,11 +1046,14 @@ void VNCSConnectionST::setDesktopSize(int fb_width, int fb_height,
                                       const ScreenSet& layout)
 {
   unsigned int result;
+  ScreenSet policyLayout;
+  Screen screen;
 
   server->sendWatermark = true;
 
   if (!(accessRights & AccessSetDesktopSize)) goto justnotify;
   if (!rfb::Server::acceptSetDesktopSize) goto justnotify;
+  if (server->sizeLocked) goto justnotify;
 
   // Don't bother the desktop with an invalid configuration
   if (!layout.validate(fb_width, fb_height)) {
@@ -1056,17 +1062,23 @@ void VNCSConnectionST::setDesktopSize(int fb_width, int fb_height,
     return;
   }
 
+  // Apply the size policy to a single screen; the reply carries the real size
+  server->clampDesktopSize(fb_width, fb_height);
+  screen = *layout.begin();
+  screen.dimensions.setXYWH(0, 0, fb_width, fb_height);
+  policyLayout.add_screen(screen);
+
   // FIXME: the desktop will call back to VNCServerST and an extra set
   // of ExtendedDesktopSize messages will be sent. This is okay
   // protocol-wise, but unnecessary.
-  result = server->desktop->setScreenLayout(fb_width, fb_height, layout);
+  result = server->desktop->setScreenLayout(fb_width, fb_height, policyLayout);
 
   writer()->writeExtendedDesktopSize(reasonClient, result,
-                                     fb_width, fb_height, layout);
+                                     fb_width, fb_height, policyLayout);
 
   // Only notify other clients on success
   if (result == resultSuccess) {
-    if (server->screenLayout != layout)
+    if (server->screenLayout != policyLayout)
         throw Exception("Desktop configured a different screen layout than requested");
     server->notifyScreenLayoutChange(this);
   }

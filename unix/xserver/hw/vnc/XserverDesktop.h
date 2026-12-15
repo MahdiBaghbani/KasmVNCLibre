@@ -102,6 +102,8 @@ public:
   virtual void keyEvent(rdr::U32 keysym, rdr::U32 keycode, bool down);
   virtual unsigned int setScreenLayout(int fb_width, int fb_height,
                                        const rfb::ScreenSet& layout);
+  virtual void setScreenSizeRange(int minWidth, int minHeight,
+                                  int maxWidth, int maxHeight);
   virtual void handleClipboardAnnounce(bool available);
   virtual void handleClipboardAnnounceBinary(const unsigned num, const char mimes[][32]);
 

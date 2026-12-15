@@ -73,6 +73,11 @@ namespace rfb {
       return resultProhibited;
     }
 
+    // setScreenSizeRange() limits the framebuffer sizes that any source
+    // (clients or the desktop itself) may set.
+    virtual void setScreenSizeRange(int __unused_attr minWidth, int __unused_attr minHeight,
+                                    int __unused_attr maxWidth, int __unused_attr maxHeight) {}
+
     // InputHandler interface
     // pointerEvent(), keyEvent() and clientCutText() are called in response to
     // the relevant RFB protocol messages from clients.

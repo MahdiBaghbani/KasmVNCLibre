@@ -35,6 +35,7 @@ int vncGetScreenHeight(void);
 
 int vncRandRIsValidScreenSize(int width, int height);
 int vncRandRResizeScreen(int width, int height);
+void vncRandRSetSizeRange(int minWidth, int minHeight, int maxWidth, int maxHeight);
 void vncRandRUpdateSetTime(void);
 
 int vncRandRHasOutputClones(void);

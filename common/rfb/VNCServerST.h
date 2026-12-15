@@ -196,7 +196,7 @@ namespace rfb {
     bool getDisable() { return disableclients;};
     void setDisable(bool disable) { disableclients = disable;};
 
-    void setAPIMessager(network::GetAPIMessager *msgr) { apimessager = msgr; }
+    void setAPIMessager(network::GetAPIMessager *msgr) { apimessager = msgr; updateSessionUsersList(); }
 
     void handleClipboardAnnounce(VNCSConnectionST* client, bool available);
     void handleClipboardAnnounceBinary(VNCSConnectionST* client, const unsigned num,
@@ -284,6 +284,15 @@ namespace rfb {
     time_t lastConnectionTime;
 
     bool disableclients;
+
+    // KasmVNCLibre: the desktop size is set once per session, then locked
+    bool sizeLocked{false};
+    Timer sizeLockTimer;
+    Timer sizeUnlockTimer;
+    void clampDesktopSize(int &w, int &h) const;
+    void setSizeLock(bool lock);
+    void viewerJoined();
+    void viewerLeft();
 
     Timer frameTimer;
     Timer screenshotTimer;

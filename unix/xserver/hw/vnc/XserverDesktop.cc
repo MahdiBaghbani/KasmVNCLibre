@@ -47,6 +47,7 @@
 #include "vncHooks.h"
 #include "vncSelection.h"
 #include "XorgGlue.h"
+#include "RandrGlue.h"
 #include "Input.h"
 
 extern "C" {
@@ -578,6 +579,13 @@ unsigned int XserverDesktop::setScreenLayout(int fb_width, int fb_height,
   const unsigned int ret = ::setScreenLayout(fb_width, fb_height, layout, &outputIdMap);
   resizing = false;
   return ret;
+}
+
+void XserverDesktop::setScreenSizeRange(int minWidth, int minHeight,
+                                        int maxWidth, int maxHeight)
+{
+  vncSetGlueContext(screenIndex);
+  vncRandRSetSizeRange(minWidth, minHeight, maxWidth, maxHeight);
 }
 
 void XserverDesktop::handleClipboardAnnounce(bool available)
