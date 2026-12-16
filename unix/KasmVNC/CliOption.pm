@@ -41,13 +41,21 @@ sub new {
 
         my $derivedValue = $self->deriveValue();
         if (defined($derivedValue)) {
-          return "-$self->{name} " . "'$derivedValue'";
+          return "-$self->{name} " . shellQuote($derivedValue);
         }
 
         "-$self->{name}";
       },
       errors => []
     }, $class;
+}
+
+# The Xvnc command line runs through the shell: a value must never end its quotes.
+sub shellQuote {
+  my $value = shift;
+
+  $value =~ s/'/'"'"'/g;
+  "'$value'";
 }
 
 sub activate {

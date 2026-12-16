@@ -155,10 +155,6 @@ System-wide KasmVNC config. By default, all settings are commented out. The
 commented out settings are the defaults used. Uncomment if you want to change
 them. Otherwise, there's no need.
 .TP
-$HOME/.vnc/kasmvnc.yaml
-An optional user-level server config. Settings here override the system-wide
-config.
-.TP
 $HOME/.vnc/xstartup
 A shell script specifying X applications to be run when a VNC desktop is
 started.  If this file does not exist, then vncserver will create a default

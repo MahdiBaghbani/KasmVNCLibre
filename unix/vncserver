@@ -73,7 +73,6 @@ DefineFilePathsAndStuff();
 ParseAndProcessCliOptions();
 
 PrepareLoggingAndXvncKillingFramework();
-CreateUserConfigIfNeeded();
 
 DefinePossibleConfigSettings();
 
@@ -1148,19 +1147,6 @@ sub UsingSafeFontPath {
   $fontPath eq $defFontPath
 }
 
-sub CreateUserConfigIfNeeded {
-  my $configFilename = "$vncUserDir/kasmvnc.yaml";
-  if (-e $configFilename) {
-    return;
-  }
-
-  $logger->warn("Creating default config $configFilename");
-  open(VNCUSERCONFIG, ">$configFilename");
-  print VNCUSERCONFIG $defaultConfig;
-  close(VNCUSERCONFIG);
-  chmod 0644, "$configFilename";
-}
-
 sub PrintKasmUsers {
   $logger->warn("\nUsers configured:");
   $logger->warn($users->toString());
@@ -1181,7 +1167,6 @@ sub DefineFilePathsAndStuff {
   $geometry = "1024x768";
 
   $vncUserDir = "$ENV{HOME}/.vnc";
-  $vncUserConfig = "$vncUserDir/config";
   $kasmPasswdFile = "$ENV{HOME}/.kasmpasswd";
 
   $selectDeBin = DetectSelectDeBin();
@@ -1205,20 +1190,15 @@ sub DefineFilePathsAndStuff {
     $vncSystemConfig = "$vncSystemConfigDir/kasmvnc.yaml";
   }
 
-  $vncUserConfig = "$ENV{HOME}/.vnc/kasmvnc.yaml";
-  @configFiles = ($vncDefaultsConfig, $vncSystemConfig, $vncUserConfig);
+  # KasmVNCLibre: no per-user config. ~/.vnc is writable by the desktop user, and
+  # the server's posture (auth, extensions, input gate) comes only from root-owned files.
+  @configFiles = ($vncDefaultsConfig, $vncSystemConfig);
   $defaultWebsocketPort = 8443;
 
   $skipxstartup = 0;
   $xauthorityFile = $ENV{XAUTHORITY} // "$ENV{HOME}/.Xauthority";
 
   $xstartupFile = $vncUserDir . "/xstartup";
-  $defaultConfig = <<TEXT;
-logging:
-  log_writer_name: all
-  log_dest: logfile
-  level: 30
-TEXT
   %appSettings = ();
   %addedXvncOptions = ();
 
@@ -2210,7 +2190,7 @@ sub DefineConfigToCLIConversion {
 
           my $valuesStr = "";
           foreach $value (@values) {
-            $valuesStr = $valuesStr . "-http-header '$value' "
+            $valuesStr = $valuesStr . "-http-header " . quotedString($value) . " "
           }
           chop($valuesStr);
           return $valuesStr;
@@ -2895,8 +2875,6 @@ sub IsDryRun {
 sub LoadConfig {
   my $filename = shift;
 
-  return if IsConfigOptionalAndNotReadable($filename);
-
   my $config = KasmVNC::Config->new({ filename => $filename });
 
   $config;
@@ -2906,12 +2884,6 @@ sub FailIfConfigNotReadable {
   my $config = shift;
 
   -r $config || die "Couldn't load config: $config";
-}
-
-sub IsConfigOptionalAndNotReadable {
-  my $config = shift;
-
-  $config eq $vncUserConfig && ! -r $config;
 }
 
 sub TrimEmptyNodes {
