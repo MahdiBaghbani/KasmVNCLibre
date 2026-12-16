@@ -86,6 +86,7 @@ from the X Consortium.
 #include "miline.h"
 #include "inputstr.h"
 #include "randrstr.h"
+#include "globals.h"
 #ifdef DPMSExtension
 #include "dpmsproc.h"
 #endif
@@ -1934,6 +1935,11 @@ InitOutput(ScreenInfo *scrInfo, int argc, char **argv)
     int NumFormats = 0;
 
     vncPrintBanner();
+
+    /* KasmVNCLibre: XTEST (and RECORD, which shares the flag) is always off, so no
+     * X client can inject input past the input gate; no argument re-enables it.
+     * InitExtensions() runs after InitOutput() and reads this flag. */
+    noTestExtensions = TRUE;
 
 #if XORG >= 120
     xorgGlxCreateVendor();
