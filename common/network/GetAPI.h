@@ -25,6 +25,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <atomic>
 #include <mutex>
 
 namespace network {
@@ -49,6 +50,11 @@ namespace network {
 
     void mainUpdateSessionsInfo(std::string newSessionsInfo);
 
+    // KasmVNCLibre input gate: viewer input reaches X only while the lease is live
+    bool mainInputOpen() const;
+    int mainInputRemainingMs() const;
+    uint32_t mainInputEpoch() const;
+
     // from network threads
     uint8_t *netGetScreenshot(uint16_t w, uint16_t h,
                               const uint8_t q, const bool dedup,
@@ -69,6 +75,9 @@ namespace network {
     uint8_t netServerFrameStatsReady();
     void netUdpUpgrade(void *client, uint32_t ip);
     void netClearClipboard();
+    // ttlMs < 0 only queries. Returns whether the gate is open after the call;
+    // *changed is set when the open state flipped or a new lease epoch began.
+    bool netInputGate(int ttlMs, uint64_t seq, bool *changed, int *remainingMs);
 
     enum USER_ACTION {
       NONE,
@@ -146,6 +155,13 @@ namespace network {
     pthread_mutex_t userInfoMutex;
     std::mutex sessionInfoMutex;
     std::string sessionsInfo;
+
+    // Input gate lease, deadline in steadyMs() (0 = closed)
+    std::atomic<int64_t> inputDeadlineMs{0};
+    std::atomic<uint32_t> inputOpenEpoch{0};
+    uint64_t inputLastSeq = 0;
+    std::mutex inputGateMutex;
+    static int64_t steadyMs();
   };
 
 }

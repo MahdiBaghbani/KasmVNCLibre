@@ -551,6 +551,16 @@ static void clearClipboardCb(void *messager)
   msgr->netClearClipboard();
 }
 
+static uint8_t inputGateCb(void *messager, int ttlMs, uint64_t seq, uint8_t query,
+                           uint8_t *changed, int *remainingMs)
+{
+  GetAPIMessager *msgr = (GetAPIMessager *) messager;
+  bool ch = false;
+  const bool open = msgr->netInputGate(query ? -1 : ttlMs, seq, &ch, remainingMs);
+  *changed = ch;
+  return open;
+}
+
 static void getSessionsCb(void *messager,  char **ptr)
 {
   GetAPIMessager *msgr =  (GetAPIMessager *) messager;
@@ -712,6 +722,7 @@ WebsocketListener::WebsocketListener(const struct sockaddr *listenaddr,
   settings.serverFrameStatsReadyCb = serverFrameStatsReadyCb;
 
   settings.clearClipboardCb = clearClipboardCb;
+  settings.inputGateCb = inputGateCb;
   settings.getSessionsCb = getSessionsCb;
 
   openssl_threads();

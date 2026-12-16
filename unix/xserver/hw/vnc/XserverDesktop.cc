@@ -323,6 +323,7 @@ void XserverDesktop::handleSocketEvent(int fd, bool read, bool write)
         unsigned char buf;
         while (::read(fd, &buf, 1) > 0);
 
+        server->checkInputGate();
         server->refreshClients();
         return;
       }

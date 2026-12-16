@@ -203,6 +203,11 @@ namespace rfb {
                                        const char mimes[][32]);
 
     void refreshClients();
+
+    // KasmVNCLibre input gate: viewer input reaches X only while the owner API
+    // lease is live. checkInputGate() applies open/close edges from the lease.
+    bool inputAllowed();
+    void checkInputGate();
     void sendUnixRelayData(const char name[], const unsigned char *buf, const unsigned len);
 
     enum UserActionType {Join, Leave};
@@ -293,6 +298,13 @@ namespace rfb {
     void setSizeLock(bool lock);
     void viewerJoined();
     void viewerLeft();
+
+    // KasmVNCLibre: input gate state as last applied on the main thread
+    Timer inputGateTimer;
+    bool inputGateOpen = false;
+    rdr::U32 inputGateEpoch = 0;
+    CharArray baseName;
+    void applyDesktopName();
 
     Timer frameTimer;
     Timer screenshotTimer;

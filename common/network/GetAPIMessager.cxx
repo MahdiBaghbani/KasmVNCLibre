@@ -28,6 +28,7 @@
 #include <rfb/JpegCompressor.h>
 #include <rfb/xxhash.h>
 #include <stdio.h>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -846,3 +847,53 @@ void GetAPIMessager::netClearClipboard() {
 	pthread_mutex_unlock(&userMutex);
 }
 
+
+// KasmVNCLibre input gate. Requests run on detached threads, so every change is
+// applied under one mutex: a close always applies, a renewal only with a higher seq.
+int64_t GetAPIMessager::steadyMs() {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool GetAPIMessager::netInputGate(int ttlMs, uint64_t seq, bool *changed, int *remainingMs) {
+	std::lock_guard<std::mutex> lock(inputGateMutex);
+
+	const int64_t now = steadyMs();
+	const int64_t oldDeadline = inputDeadlineMs.load();
+	const bool wasOpen = oldDeadline > now;
+	bool epochBumped = false;
+
+	if (ttlMs == 0) {
+		inputDeadlineMs.store(0);
+		if (seq > inputLastSeq)
+			inputLastSeq = seq;
+	} else if (ttlMs > 0 && seq > inputLastSeq) {
+		inputLastSeq = seq;
+		if (!wasOpen) {
+			inputOpenEpoch.fetch_add(1);
+			epochBumped = true;
+		}
+		// A renewal replaces the deadline, it never extends past now + ttl
+		inputDeadlineMs.store(now + ttlMs);
+	}
+
+	const int64_t deadline = inputDeadlineMs.load();
+	const bool isOpen = deadline > now;
+	*changed = (wasOpen != isOpen) || epochBumped;
+	*remainingMs = isOpen ? (int) (deadline - now) : 0;
+	return isOpen;
+}
+
+// from main thread
+bool GetAPIMessager::mainInputOpen() const {
+	return inputDeadlineMs.load() > steadyMs();
+}
+
+int GetAPIMessager::mainInputRemainingMs() const {
+	const int64_t left = inputDeadlineMs.load() - steadyMs();
+	return left > 0 ? (int) left : 0;
+}
+
+uint32_t GetAPIMessager::mainInputEpoch() const {
+	return inputOpenEpoch.load();
+}

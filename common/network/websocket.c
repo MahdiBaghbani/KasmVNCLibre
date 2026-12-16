@@ -162,6 +162,26 @@ static const char *parse_get(const char * const in, const char * const opt, unsi
 	return "";
 }
 
+// Decimal digits only, 1..maxlen chars, fits in uint64_t.
+static uint8_t parse_decimal(const char *param, const unsigned len, const unsigned maxlen,
+                             uint64_t *out) {
+	char tmp[32];
+	unsigned i;
+
+	if (!len || len > maxlen || len >= sizeof(tmp))
+		return 0;
+	for (i = 0; i < len; i++) {
+		if (param[i] < '0' || param[i] > '9')
+			return 0;
+	}
+	memcpy(tmp, param, len);
+	tmp[len] = '\0';
+
+	errno = 0;
+	*out = strtoull(tmp, NULL, 10);
+	return errno == 0;
+}
+
 static void percent_decode(const char *src, char *dst, const uint8_t filter) {
 	while (1) {
 		if (!*src)
@@ -1730,6 +1750,41 @@ static uint8_t ownerapi(ws_ctx_t *ws_ctx, const char *in, const char * const use
         weblog(200, wsthread_handler_id, 0, origip, ip, user, 1, origpath, strlen(buf));
 
         ret = 1;
+    } else entry("/api/input_gate") {
+        // KasmVNCLibre input gate lease. Renewed every 0.5 s by the recorder, so it
+        // writes no access log line; the main thread logs only the transitions.
+        uint8_t query = 1, changed = 0;
+        uint64_t ttl = 0, seq = 0;
+        int remaining = 0;
+
+        if (args[0]) {
+            query = 0;
+            param = parse_get(args, "ttl_ms", &len);
+            if (!parse_decimal(param, len, 4, &ttl) || ttl > 5000)
+                goto gate_bad;
+            param = parse_get(args, "seq", &len);
+            if (!parse_decimal(param, len, 20, &seq) || !seq)
+                goto gate_bad;
+        }
+
+        const uint8_t isopen = settings.inputGateCb(settings.messager, (int) ttl, seq, query,
+                                                    &changed, &remaining);
+        if (changed)
+            write(wakeuppipe[1], "", 1);
+
+        char body[64];
+        sprintf(body, "{\"open\":%s,\"remaining_ms\":%d}", isopen ? "true" : "false", remaining);
+        sprintf(buf, "HTTP/1.1 200 OK\r\n"
+                 "Server: KasmVNC/4.0\r\n"
+                 "Connection: close\r\n"
+                 "Content-type: application/json\r\n"
+                 "Content-length: %u\r\n"
+                 "%s"
+                 "\r\n"
+                 "%s", (unsigned) strlen(body), extra_headers ? extra_headers : "", body);
+        ws_send(ws_ctx, buf, strlen(buf));
+
+        ret = 1;
     } else entry("/api/downloads") {
         char subpath[PATH_MAX] = "", startpath[PATH_MAX] = "~/Downloads", allpath[PATH_MAX];
         param = parse_get(args, "path", &len);
@@ -1855,6 +1910,18 @@ nope:
                  "400 Bad Request", extra_headers ? extra_headers : "");
     ws_send(ws_ctx, buf, strlen(buf));
     weblog(400, wsthread_handler_id, 0, origip, ip, user, 1, origpath, strlen(buf));
+    return 1;
+
+gate_bad:
+    // The 400 above without the access log line (see /api/input_gate)
+    sprintf(buf, "HTTP/1.1 400 Bad Request\r\n"
+                 "Server: KasmVNC/4.0\r\n"
+                 "Connection: close\r\n"
+                 "Content-type: text/plain\r\n"
+                 "%s"
+                 "\r\n"
+                 "400 Bad Request", extra_headers ? extra_headers : "");
+    ws_send(ws_ctx, buf, strlen(buf));
     return 1;
 
 timeout:
@@ -2216,11 +2283,15 @@ void *start_server(void *unused) {
         struct wspass_t *pass = calloc(1, sizeof(struct wspass_t));
         inet_ntop(cli_addr.sin_family, &cli_addr.sin_addr, pass->ip, sizeof(pass->ip));
 
-        char logbuf[2][1024];
-        wslog(logbuf[0], settings.handler_id, 0);
-        sprintf(logbuf[1], "got client connection from %s\n",
-                    pass->ip);
-        fprintf(stderr, "%s%s", logbuf[0], logbuf[1]);
+        // KasmVNCLibre: loopback callers (recorder input gate renewals, get_sessions
+        // polls) are not logged per connection
+        if (strcmp(pass->ip, "127.0.0.1")) {
+            char logbuf[2][1024];
+            wslog(logbuf[0], settings.handler_id, 0);
+            sprintf(logbuf[1], "got client connection from %s\n",
+                        pass->ip);
+            fprintf(stderr, "%s%s", logbuf[0], logbuf[1]);
+        }
 
         pthread_t tid;
         pass->id = settings.handler_id;

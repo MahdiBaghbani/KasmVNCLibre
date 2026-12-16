@@ -80,6 +80,10 @@ namespace rfb {
     void setCursorOrClose();
     void bellOrClose();
     void setDesktopNameOrClose(const char *name);
+
+    // KasmVNCLibre input gate: release this viewer's held keys and pointer
+    // buttons in X; adds the released key count and sets buttons if any were held.
+    void releaseHeldInput(unsigned &keys, bool &buttons);
     void setLEDStateOrClose(unsigned int state);
     void announceClipboardOrClose(bool available);
     void clearBinaryClipboardData();

@@ -146,6 +146,7 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
     queryConnectionHandler(nullptr), keyRemapper(&KeyRemapper::defInstance),
     lastConnectionTime(0), disableclients(false),
     sizeLockTimer(this), sizeUnlockTimer(this),
+    inputGateTimer(this), baseName(strDup(name_)),
     frameTimer(this), screenshotTimer(this), apimessager(nullptr), trackingFrameStats(0),
     clipboardId(0), sendWatermark(false), encoder_probe(encoder_probe_)
 {
@@ -270,6 +271,9 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
     screenshotTimer.start(FIRST_SCREENSHOT_INTERVAL_MS);
 
     setSizeLock(false);
+
+    // Every start is closed: ServerInit already carries the paused name
+    applyDesktopName();
 }
 
 VNCServerST::~VNCServerST()
@@ -631,12 +635,74 @@ void VNCServerST::bell()
 
 void VNCServerST::setName(const char* name_)
 {
-  name.replaceBuf(strDup(name_));
+  baseName.replaceBuf(strDup(name_));
+  applyDesktopName();
+}
+
+// KasmVNCLibre input gate
+
+static const char inputPausedPrefix[] = "[INPUT PAUSED - recording not active] ";
+
+void VNCServerST::applyDesktopName()
+{
+  std::string full = inputGateOpen ? "" : inputPausedPrefix;
+  if (baseName.buf)
+    full += baseName.buf;
+  name.replaceBuf(strDup(full.c_str()));
+
   std::list<VNCSConnectionST*>::iterator ci, ci_next;
   for (ci = clients.begin(); ci != clients.end(); ci = ci_next) {
     ci_next = ci; ci_next++;
-    (*ci)->setDesktopNameOrClose(name_);
+    (*ci)->setDesktopNameOrClose(name.buf);
   }
+}
+
+bool VNCServerST::inputAllowed()
+{
+  checkInputGate();
+  return inputGateOpen;
+}
+
+void VNCServerST::checkInputGate()
+{
+  const bool open = apimessager && apimessager->mainInputOpen();
+  const rdr::U32 epoch = apimessager ? apimessager->mainInputEpoch() : 0;
+
+  // A new epoch means the lease lapsed and was renewed in between: release first
+  if (inputGateOpen && (!open || epoch != inputGateEpoch)) {
+    unsigned keys = 0;
+    bool buttons = false;
+    std::list<VNCSConnectionST*>::iterator ci, ci_next;
+    for (ci = clients.begin(); ci != clients.end(); ci = ci_next) {
+      ci_next = ci; ci_next++;
+      (*ci)->releaseHeldInput(keys, buttons);
+    }
+
+    // Drop Xvnc's selection ownership so text sent while closed is never served to X
+    if (clipboardClient) {
+      clipboardClient = NULL;
+      desktop->handleClipboardAnnounceBinary(0, NULL);
+    }
+
+    inputGateOpen = false;
+    applyDesktopName();
+    slog.info("Input gate closed (released %u keys, buttons %s)", keys,
+              buttons ? "yes" : "no");
+  }
+
+  if (open && (!inputGateOpen || epoch != inputGateEpoch)) {
+    inputGateOpen = true;
+    applyDesktopName();
+    slog.info("Input gate open");
+  }
+
+  inputGateEpoch = epoch;
+  inputGateOpen = open;
+
+  if (open)
+    inputGateTimer.start(apimessager->mainInputRemainingMs() + 1);
+  else
+    inputGateTimer.stop();
 }
 
 void VNCServerST::add_changed(const Region& region)
@@ -761,6 +827,11 @@ bool VNCServerST::handleTimeout(Timer* t)
   if (t == &sizeLockTimer) {
     if (!sizeLocked && authClientCount() > 0)
       setSizeLock(true);
+    return false;
+  }
+
+  if (t == &inputGateTimer) {
+    checkInputGate();
     return false;
   }
 

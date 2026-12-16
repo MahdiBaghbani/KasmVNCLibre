@@ -132,21 +132,10 @@ VNCSConnectionST::~VNCSConnectionST()
                                     peerEndpoint.buf,
                                     (closeReason.buf) ? closeReason.buf : "");
 
-  // Release any keys the client still had pressed
-  while (!pressedKeys.empty()) {
-    rdr::U32 keysym, keycode;
-
-    keysym = pressedKeys.begin()->second;
-    keycode = pressedKeys.begin()->first;
-    pressedKeys.erase(pressedKeys.begin());
-
-    vlog.debug("Releasing key 0x%x / 0x%x on client disconnect",
-               keysym, keycode);
-    server->desktop->keyEvent(keysym, keycode, false);
-  }
-
-  if (server->pointerClient == this)
-    server->pointerClient = nullptr;
+  // Release any keys and buttons the client still had pressed
+  unsigned keys = 0;
+  bool buttons = false;
+  releaseHeldInput(keys, buttons);
 
   // Remove this client from the server
   server->clients.remove(this);
@@ -776,6 +765,27 @@ void VNCSConnectionST::setPixelFormat(const PixelFormat& pf)
   setCursor();
 }
 
+void VNCSConnectionST::releaseHeldInput(unsigned &keys, bool &buttons)
+{
+  while (!pressedKeys.empty()) {
+    rdr::U32 keysym, keycode;
+
+    keysym = pressedKeys.begin()->second;
+    keycode = pressedKeys.begin()->first;
+    pressedKeys.erase(pressedKeys.begin());
+
+    vlog.debug("Releasing key 0x%x / 0x%x", keysym, keycode);
+    server->desktop->keyEvent(keysym, keycode, false);
+    keys++;
+  }
+
+  if (server->pointerClient == this) {
+    server->desktop->pointerEvent(pointerEventPos, 0, false, false, 0, 0);
+    server->pointerClient = nullptr;
+    buttons = true;
+  }
+}
+
 void VNCSConnectionST::pointerEvent(const Point& pos, int buttonMask, const bool skipClick, const bool skipRelease, int scrollX, int scrollY)
 {
   pointerEventTime = lastEventTime = time(nullptr);
@@ -788,6 +798,7 @@ void VNCSConnectionST::pointerEvent(const Point& pos, int buttonMask, const bool
     return;
   }
   if (!rfb::Server::acceptPointerEvents) return;
+  if (!server->inputAllowed()) return;
   if (!server->pointerClient || server->pointerClient == this) {
     pointerEventPos = pos;
 
@@ -825,6 +836,8 @@ void VNCSConnectionST::directMouseEvent(int dx, int dy, int buttonMask,
     return;
   }
   if (!rfb::Server::acceptPointerEvents)
+    return;
+  if (!server->inputAllowed())
     return;
   if (server->pointerClient && server->pointerClient != this)
     return;
@@ -872,6 +885,7 @@ void VNCSConnectionST::keyEvent(rdr::U32 keysym, rdr::U32 keycode, bool down) {
   server->lastUserInputTime = lastEventTime;
   if (!(accessRights & AccessKeyEvents)) return;
   if (!rfb::Server::acceptKeyEvents) return;
+  if (!server->inputAllowed()) return;
   if (Server::DLP_KeyRateLimit > 0 && down &&
       msSince(&lastKeyEvent) < (1000 / (unsigned) Server::DLP_KeyRateLimit)) {
     vlog.info("DLP: client %s: refused keyboard event, too soon (%u ms vs %u)",
@@ -1160,6 +1174,7 @@ void VNCSConnectionST::handleClipboardAnnounce(bool available)
 {
   if (!(accessRights & AccessCutText)) return;
   if (!rfb::Server::acceptCutText) return;
+  if (!server->inputAllowed()) return;
   server->handleClipboardAnnounce(this, available);
 }
 
@@ -1167,6 +1182,7 @@ void VNCSConnectionST::handleClipboardAnnounceBinary(const unsigned num, const c
 {
   if (!(accessRights & AccessCutText)) return;
   if (!rfb::Server::acceptCutText) return;
+  if (!server->inputAllowed()) return;
   server->handleClipboardAnnounceBinary(this, num, mimes);
 
   const unsigned tolog = server->clipboardId++;
@@ -1918,6 +1934,8 @@ void VNCSConnectionST::subscribeUnixRelay(const char *name)
 
 void VNCSConnectionST::unixRelay(const char *name, const rdr::U8 *buf, const unsigned len)
 {
+  if (!server->inputAllowed())
+    return;
   unsigned i;
   for (i = 0; i < MAX_UNIX_RELAYS; i++) {
     if (!strcmp(unixRelaySubscriptions[i], name)) {
