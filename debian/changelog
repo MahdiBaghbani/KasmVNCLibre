@@ -6,6 +6,8 @@ kasmvnc (1.5.2-1+libre3) unstable; urgency=medium
     keys and buttons are released and the clipboard ownership dropped on
     close, and the desktop name carries an input paused prefix that the web
     client shows as a banner. Loopback connections are not logged per accept.
+  * KasmVNCLibre: XTEST is always off in Xvnc; vncserver no longer reads
+    ~/.vnc/kasmvnc.yaml and shell-quotes every config value.
 
  -- Mahdi Baghbani <mahdi-baghbani@azadehafzar.io>  Wed, 16 Dec 2026 20:00:00 +0000
 

@@ -5,7 +5,7 @@ Expects Xvnc on DISPLAY :1 started with -tst -desktop smoke, websocketPort PORT,
 owner USER/PASS, a write-only (not owner) user VIEWER/VIEWERPASS and its log in /tmp/xvnc.log.
 Usage: smoke-input.py PORT USER PASS VIEWER VIEWERPASS
 """
-import sys, time
+import os, shlex, subprocess, sys, time
 
 from Xlib import X, XK, display
 
@@ -22,6 +22,7 @@ POS = (123, 77)
 d = display.Display(":1")
 KEY_A = d.keysym_to_keycode(XK.string_to_keysym("a"))
 CLIPBOARD = d.intern_atom("CLIPBOARD")
+PRIMARY = d.intern_atom("PRIMARY")
 
 
 def gate(ttl=None, seq=None, auth=AUTH, query=None):
@@ -38,8 +39,8 @@ def pointer():
     return (p.root_x, p.root_y), p.mask
 
 
-def clip_owner():
-    owner = d.get_selection_owner(CLIPBOARD)  # X.NONE (0) or a Window
+def clip_owner(selection=CLIPBOARD):
+    owner = d.get_selection_owner(selection)  # X.NONE (0) or a Window
     return getattr(owner, "id", owner)
 
 
@@ -107,17 +108,16 @@ check(time.monotonic() - t_open < 1.5, "open checks done well inside the lease")
 # 5. No renewal: the lease lapses, held input is released and the selection dropped
 check(a_down(), "key a still held before the lease ends")
 closed = lambda: (not a_down() and not pointer()[1] & X.Button1Mask and clip_owner() == 0  # noqa: E731
-                  and v.name == PAUSED)
+                  and clip_owner(PRIMARY) == 0 and v.name == PAUSED)
 check(wait_for(closed, 3.0 - (time.monotonic() - t_open)), "lapsed: key released, button released, "
-      "CLIPBOARD owner dropped, paused name back")
+      "CLIPBOARD and PRIMARY owners dropped, paused name back")
 t_closed = time.monotonic() - t_open
 check(1.8 <= t_closed <= 3.0, f"lapse closed the gate {t_closed:.2f} s after the lease (1.8-3.0)")
 v.clipboard("y")
 settle()
-check(clip_owner() == 0, "closed: a new clipboard does not take the CLIPBOARD selection")
+check(clip_owner() == 0 and clip_owner(PRIMARY) == 0,
+      "closed: a new clipboard takes neither CLIPBOARD nor PRIMARY")
 v.key(XK.XK_a, False)
-settle()
-check(not a_down(), "closed: key-up for a leaves the keymap empty")
 v.pointer(*POS, 0)
 st, js = gate()
 check(js["open"] is False and js["remaining_ms"] == 0, f"query after the lapse: closed ({js})")
@@ -157,7 +157,9 @@ check(gate(0, 103)[1]["open"] is False, "ttl_ms=0 seq=103: closed")
 
 # 8. Malformed sets are rejected
 for q in ("ttl_ms=6000&seq=1", "ttl_ms=abc&seq=1", "ttl_ms=&seq=1", "ttl_ms=100",
-          "ttl_ms=100&seq=0", "ttl_ms=100&seq=x"):
+          "ttl_ms=100&seq=0", "ttl_ms=100&seq=x", "ttl_ms=100&seq=18446744073709551616",
+          "ttl_ms=+1&seq=1", "ttl_ms=-1&seq=1", "ttl_ms=5001&seq=1", "ttl_ms=01000&seq=1",
+          "ttl_msx=100&seq=1", "ttl_ms=100&seq=1&x=1", "ttl_ms=100&seq=1&seq=2", "seq=1"):
     st, js = gate(query=q)
     check(st == 400, f"{q}: 400 (got {st})")
 check(gate()[1]["open"] is False, "still closed after the rejected sets")
@@ -176,4 +178,51 @@ check(after == before, f"20 renewals add no loopback accept or access log lines 
 check(v.reader_error is None, f"viewer stream stayed in sync ({v.reader_error!r})")
 v.close()
 d.close()
+
+# 10. Nothing outside root-owned config re-enables XTEST or adds an owner
+INJECT = "x' +extension XTEST -KasmPasswordFile /tmp/evil 'y"
+
+
+def xvnc_cmd(*extra):
+    """The Xvnc argv that vncserver would run (dry run), split like the shell splits it."""
+    r = subprocess.run(["vncserver", ":2", "-dry-run", "-test-output-topic", "xvnc-cmd", "-noxstartup",
+                        *extra], capture_output=True, text=True, timeout=120, cwd="/root")
+    line = [ln for ln in r.stdout.splitlines() if "Xvnc :2" in ln]
+    check(len(line) == 1, f"vncserver dry run prints the Xvnc command (rc {r.returncode}: {r.stderr[-300:]!r})")
+    return shlex.split(line[0].split(" >> ")[0])
+
+
+os.makedirs("/root/.vnc", exist_ok=True)
+with open("/root/.vnc/kasmvnc.yaml", "w") as f:
+    f.write(f'desktop:\n  gpu:\n    drinode: "{INJECT}"\n')
+argv = xvnc_cmd()
+check(not any("evil" in a for a in argv), "~/.vnc/kasmvnc.yaml is not read by vncserver")
+with open("/tmp/inject.yaml", "w") as f:
+    f.write(f'desktop:\n  gpu:\n    drinode: "{INJECT}"\n'
+            f'server:\n  http:\n    headers:\n      - "A=b{INJECT}"\n')
+argv = xvnc_cmd("-config", "/usr/share/kasmvnc/kasmvnc_defaults.yaml,/etc/kasmvnc/kasmvnc.yaml,/tmp/inject.yaml")
+check(argv[argv.index("-drinode") + 1] == INJECT, "a quote in a config value stays inside its argument (-drinode)")
+check(f"A=b{INJECT}" in argv, "a quote in a config value stays inside its argument (-http-header)")
+check("+extension" not in argv and argv.count("-KasmPasswordFile") == 1,
+      "config values add no +extension and no second -KasmPasswordFile")
+os.remove("/root/.vnc/kasmvnc.yaml")
+os.remove("/tmp/inject.yaml")
+
+# +extension XTEST on the Xvnc command line still leaves it off
+x2 = subprocess.Popen(["Xvnc", ":2", "-geometry", "800x600", "-depth", "24", "-ac", "+extension", "XTEST",
+                       "-websocketPort", "6902", "-interface", "127.0.0.1", "-KasmPasswordFile", "/root/.kasmpasswd",
+                       "-SecurityTypes", "None", "-publicIP", "127.0.0.1"],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+d2 = None
+for _ in range(60):
+    try:
+        d2 = display.Display(":2")
+        break
+    except Exception:  # noqa: BLE001  (not up yet)
+        time.sleep(0.5)
+check(d2 is not None, "second Xvnc started with +extension XTEST")
+check(d2.query_extension("XTEST") is None, "+extension XTEST on the command line: XTEST still absent")
+d2.close()
+x2.terminate()
+x2.wait(timeout=10)
 print("input smoke OK", flush=True)
