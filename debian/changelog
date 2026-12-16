@@ -1,3 +1,14 @@
+kasmvnc (1.5.2-1+libre3) unstable; urgency=medium
+
+  * KasmVNCLibre: fail-closed input gate. Viewer keyboard, pointer, clipboard
+    and unix relay input reach X only while an owner API lease
+    (/api/input_gate?ttl_ms=N&seq=S) is live; every start is closed, held
+    keys and buttons are released and the clipboard ownership dropped on
+    close, and the desktop name carries an input paused prefix that the web
+    client shows as a banner. Loopback connections are not logged per accept.
+
+ -- Mahdi Baghbani <mahdi-baghbani@azadehafzar.io>  Wed, 16 Dec 2026 20:00:00 +0000
+
 kasmvnc (1.5.2-1+libre2) unstable; urgency=medium
 
   * KasmVNCLibre: the desktop size is set once at connect within a size

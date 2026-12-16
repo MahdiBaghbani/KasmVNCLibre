@@ -5,126 +5,22 @@ Expects Xvnc on DISPLAY :1 with websocketPort PORT, a kasmpasswd owner USER/PASS
 -geometry 1920x1080, SizeLockSettleMs=1000 and SizeUnlockIdleSec=3.
 Usage: smoke-size.py PORT USER PASS
 """
-import base64, http.client, json, os, socket, struct, subprocess, sys, time
+import subprocess, sys, time
+
+import smoke_rfb
+from smoke_rfb import check
 
 PORT, USER, PASS = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-AUTH = "Basic " + base64.b64encode(f"{USER}:{PASS}".encode()).decode()
+AUTH = smoke_rfb.basic(USER, PASS)
 SETTLE, UNLOCK = 1.0, 3.0
 
 
-def check(cond, what):
-    print(("ok   " if cond else "FAIL ") + what, flush=True)
-    if not cond:
-        sys.exit(1)
-
-
 def sessions():
-    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
-    c.request("GET", "/api/get_sessions", headers={"Authorization": AUTH})
-    body = c.getresponse().read().decode()
-    print("get_sessions", body, flush=True)
-    return json.loads(body)
+    return smoke_rfb.sessions(PORT, AUTH)
 
 
-class Viewer:
-    """Minimal RFB client over the websocket: None security, Raw + ExtendedDesktopSize."""
-
-    def __init__(self):
-        self.s = socket.create_connection(("127.0.0.1", PORT), timeout=10)
-        key = base64.b64encode(os.urandom(16)).decode()
-        self.s.sendall((
-            "GET /websockify HTTP/1.1\r\n"
-            f"Host: 127.0.0.1:{PORT}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-            f"Sec-WebSocket-Protocol: binary\r\nOrigin: http://127.0.0.1:{PORT}\r\n"
-            f"Authorization: {AUTH}\r\n\r\n").encode())
-        buf = b""
-        while b"\r\n\r\n" not in buf:
-            buf += self.s.recv(4096)
-        head, self.raw = buf.split(b"\r\n\r\n", 1)
-        assert b" 101 " in head.split(b"\r\n")[0], head
-        self.data = b""
-        self.read(12)                      # server version
-        self.send(b"RFB 003.008\n")
-        n = self.read(1)[0]
-        assert 1 in self.read(n), "security type None not offered"
-        self.send(bytes([1]))
-        assert self.read(4) == b"\0\0\0\0", "security failed"
-        self.send(bytes([1]))              # ClientInit, shared
-        self.w, self.h = struct.unpack(">HH", self.read(4))
-        self.bpp = self.read(16)[0]
-        self.read(struct.unpack(">I", self.read(4))[0])  # name
-        self.send(struct.pack(">BxHii", 2, 2, 0, -308))  # SetEncodings Raw, ExtendedDesktopSize
-        self.send(struct.pack(">BBHHHH", 3, 1, 0, 0, 1, 1))
-
-    def send(self, payload):
-        mask = os.urandom(4)
-        n = len(payload)
-        hdr = bytes([0x82]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n))
-        self.s.sendall(hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
-
-    def _fill_raw(self, n):
-        while len(self.raw) < n:
-            d = self.s.recv(65536)
-            if not d:
-                raise EOFError
-            self.raw += d
-
-    def read(self, n):
-        while len(self.data) < n:
-            self._fill_raw(2)
-            ln, off = self.raw[1] & 0x7F, 2
-            if ln == 126:
-                self._fill_raw(4)
-                ln, off = struct.unpack(">H", self.raw[2:4])[0], 4
-            elif ln == 127:
-                self._fill_raw(10)
-                ln, off = struct.unpack(">Q", self.raw[2:10])[0], 10
-            self._fill_raw(off + ln)
-            self.data += self.raw[off:off + ln]
-            self.raw = self.raw[off + ln:]
-        out, self.data = self.data[:n], self.data[n:]
-        return out
-
-    def next_message(self):
-        """Returns the (reason, result, w, h) of every ExtendedDesktopSize rect in the message."""
-        t = self.read(1)[0]
-        if t == 0:
-            self.read(1)
-            found = []
-            for _ in range(struct.unpack(">H", self.read(2))[0]):
-                x, y, w, h, enc = struct.unpack(">HHHHi", self.read(12))
-                if enc == 0:
-                    self.read(w * h * self.bpp // 8)
-                elif enc == -308:
-                    n = self.read(4)[0]
-                    self.read(16 * n)
-                    found.append((x, y, w, h))
-                elif enc != -223:
-                    raise ValueError(f"unexpected encoding {enc}")
-            return found
-        if t == 2:
-            return []
-        if t == 3:
-            self.read(3)
-            self.read(struct.unpack(">I", self.read(4))[0])
-            return []
-        raise ValueError(f"unexpected server message {t}")
-
-    def resize(self, w, h):
-        """SetDesktopSize with one screen; returns (result, w, h) of the reply to us."""
-        self.send(struct.pack(">BxHHBxIHHHHI", 251, w, h, 1, 0, 0, 0, w, h, 0))
-        while True:
-            # The reply rides on a FramebufferUpdate, which the server only sends on request.
-            self.send(struct.pack(">BBHHHH", 3, 1, 0, 0, 1, 1))
-            # One update can carry several: the server's own notice (reason 0) and our reply (reason 1).
-            for m in self.next_message():
-                if m[0] == 1:              # reasonClient
-                    print(f"SetDesktopSize {w}x{h} -> result {m[1]}, {m[2]}x{m[3]}", flush=True)
-                    return m[1], m[2], m[3]
-
-    def close(self):
-        self.s.close()
+def Viewer():
+    return smoke_rfb.Viewer(PORT, AUTH)
 
 
 def x_screen_size():
