@@ -657,6 +657,12 @@ void VNCServerST::applyDesktopName()
   }
 }
 
+int VNCServerST::inputGateTimeoutMs()
+{
+  checkInputGate();
+  return inputGateOpen ? apimessager->mainInputRemainingMs() + 1 : -1;
+}
+
 bool VNCServerST::inputAllowed()
 {
   checkInputGate();

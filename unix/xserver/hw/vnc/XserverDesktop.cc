@@ -450,6 +450,12 @@ void XserverDesktop::blockHandler(int* timeout)
     int nextTimeout = server->checkTimeouts();
     if (nextTimeout > 0 && (*timeout == -1 || nextTimeout < *timeout))
       *timeout = nextTimeout;
+
+    // KasmVNCLibre: the input gate lapses on the monotonic clock. Timers follow the
+    // wall clock, so check the gate on every pass and wake for its deadline too.
+    int gateTimeout = server->inputGateTimeoutMs();
+    if (gateTimeout > 0 && (*timeout == -1 || gateTimeout < *timeout))
+      *timeout = gateTimeout;
   } catch (rdr::Exception& e) {
     vlog.error("XserverDesktop::blockHandler: %s",e.str());
   }

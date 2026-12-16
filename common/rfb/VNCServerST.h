@@ -208,6 +208,8 @@ namespace rfb {
     // lease is live. checkInputGate() applies open/close edges from the lease.
     bool inputAllowed();
     void checkInputGate();
+    // Applies the gate now; ms until the lease lapses (+1) while open, else -1
+    int inputGateTimeoutMs();
     void sendUnixRelayData(const char name[], const unsigned char *buf, const unsigned len);
 
     enum UserActionType {Join, Leave};

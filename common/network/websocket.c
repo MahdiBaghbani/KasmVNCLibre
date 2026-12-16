@@ -182,6 +182,42 @@ static uint8_t parse_decimal(const char *param, const unsigned len, const unsign
 	return errno == 0;
 }
 
+// /api/input_gate query: exactly ttl_ms=<v>&seq=<v> in any order, each once, no other
+// parameter. Returns 0 on any other shape.
+static uint8_t parse_input_gate_args(const char *args, const char **ttl, unsigned *ttllen,
+                                     const char **seq, unsigned *seqlen) {
+	const char *start = args;
+	*ttl = *seq = NULL;
+	*ttllen = *seqlen = 0;
+
+	while (*start) {
+		const char *end = strchrnul(start, '&');
+		const char *eq = memchr(start, '=', end - start);
+		if (!eq)
+			return 0;
+
+		const unsigned namelen = eq - start;
+		const char *val = eq + 1;
+		const unsigned vallen = end - val;
+
+		if (namelen == 6 && !strncmp(start, "ttl_ms", 6) && !*ttl) {
+			*ttl = val;
+			*ttllen = vallen;
+		} else if (namelen == 3 && !strncmp(start, "seq", 3) && !*seq) {
+			*seq = val;
+			*seqlen = vallen;
+		} else {
+			return 0;
+		}
+
+		if (!*end)
+			break;
+		start = end + 1;
+	}
+
+	return *ttl && *seq;
+}
+
 static void percent_decode(const char *src, char *dst, const uint8_t filter) {
 	while (1) {
 		if (!*src)
@@ -1758,12 +1794,15 @@ static uint8_t ownerapi(ws_ctx_t *ws_ctx, const char *in, const char * const use
         int remaining = 0;
 
         if (args[0]) {
+            const char *ttlarg, *seqarg;
+            unsigned ttllen, seqlen;
+
             query = 0;
-            param = parse_get(args, "ttl_ms", &len);
-            if (!parse_decimal(param, len, 4, &ttl) || ttl > 5000)
+            if (!parse_input_gate_args(args, &ttlarg, &ttllen, &seqarg, &seqlen))
                 goto gate_bad;
-            param = parse_get(args, "seq", &len);
-            if (!parse_decimal(param, len, 20, &seq) || !seq)
+            if (!parse_decimal(ttlarg, ttllen, 4, &ttl) || ttl > 5000)
+                goto gate_bad;
+            if (!parse_decimal(seqarg, seqlen, 20, &seq) || !seq)
                 goto gate_bad;
         }
 

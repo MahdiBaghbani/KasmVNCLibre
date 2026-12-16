@@ -879,7 +879,9 @@ bool GetAPIMessager::netInputGate(int ttlMs, uint64_t seq, bool *changed, int *r
 
 	const int64_t deadline = inputDeadlineMs.load();
 	const bool isOpen = deadline > now;
-	*changed = (wasOpen != isOpen) || epochBumped;
+	// A shorter deadline also wakes the main thread, so its lapse timer re-arms
+	const bool shortened = isOpen && wasOpen && deadline < oldDeadline;
+	*changed = (wasOpen != isOpen) || epochBumped || shortened;
 	*remainingMs = isOpen ? (int) (deadline - now) : 0;
 	return isOpen;
 }
