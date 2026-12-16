@@ -1,0 +1,37 @@
+diff --git a/app/ui.js b/app/ui.js
+index 8e1326f3..c60f86b9 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -3541,6 +3541,32 @@ const UI = {
+         UI.desktopName = e.detail.name;
+         // Display the desktop name in the document title
+         document.title = e.detail.name + " - " + PAGE_TITLE;
++        UI.updateInputPausedBanner(e.detail.name);
++    },
++
++    // KasmVNCLibre: the server prefixes the desktop name while its input gate is
++    // closed (recording not active); keyboard, mouse and clipboard are dropped then.
++    updateInputPausedBanner(name) {
++        const LIBRE_PAUSED_PREFIX = "[INPUT PAUSED - recording not active]";
++        let bar = document.getElementById('libre_input_paused');
++        if (typeof name === 'string' && name.startsWith(LIBRE_PAUSED_PREFIX)) {
++            if (!bar) {
++                bar = document.createElement('div');
++                bar.id = 'libre_input_paused';
++                bar.textContent = "Input paused - recording is not active. " +
++                    "Keyboard, mouse and clipboard are blocked until recording resumes.";
++                bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:100000;" +
++                    "pointer-events:none;background:#c62828;color:#fff;font-weight:bold;" +
++                    "font-family:sans-serif;font-size:14px;text-align:center;padding:6px 8px;";
++                document.body.appendChild(bar);
++            }
++            if (bar.style.display !== 'block') {
++                Log.Info("KasmVNCLibre: input paused banner shown");
++                bar.style.display = 'block';
++            }
++        } else if (bar) {
++            bar.style.display = 'none';
++        }
+     },
+ 
+     inputLockChanged(e) {
