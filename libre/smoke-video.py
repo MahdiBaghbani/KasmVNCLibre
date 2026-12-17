@@ -3,7 +3,7 @@
 
 Expects Xvnc on DISPLAY :1 started with the chart's stream params (CHART), -IgnoreClientSettingsKasm 1,
 -desktop smoke, websocketPort PORT, a kasmpasswd owner USER/PASS and its log in /tmp/xvnc.log.
-Step 8 starts Xvnc :3, step 9 Xvnc :4; step 10 installs ffmpeg, so it runs last.
+Step 9 starts Xvnc :3, step 10 Xvnc :4; step 11 installs ffmpeg, so it runs last.
 A failed step prints FAIL and the next step still runs; any failure exits non-zero.
 Usage: smoke-video.py PORT USER PASS DEB
 """
@@ -158,7 +158,7 @@ def step5():
     t0 = switch(v, MODE_IMAGE)
     time.sleep(1)
     check(not video_after(v, t0), "no H.264 frame within 1 s after -1025")
-    check(any(t > t0 for t in v.images), "image rects arrive after -1025")
+    check(any(t > t0 for t, *_ in v.images), "image rects arrive after -1025")
     check(log_count("client stream mode image") == before + 1, "log: client stream mode image")
     t1 = switch(v, MODE_H264)
     check(wait_for(lambda: any(f[0] > t1 for f in v.video), 2), "H.264 frames again after -1027")
@@ -173,7 +173,7 @@ def step6():
     t0 = switch(v, MODE_HEVC)
     time.sleep(1)
     check(not video_after(v, t0), "-1032 (not offered): no video frame within 1 s")
-    check(any(t > t0 for t in v.images), "-1032: image rects arrive")
+    check(any(t > t0 for t, *_ in v.images), "-1032: image rects arrive")
     check(log_count("client stream mode image") == before + 1, "log: client stream mode image")
 
 
@@ -196,6 +196,22 @@ def step7():
     v.close()
 
 
+def step8():
+    # Video rects need LastRect framing: a viewer without it that asks for -1027 gets images.
+    v = smoke_rfb.Viewer(PORT, AUTH, encodings=[e for e in encs(MODE_H264) if e != smoke_rfb.ENC_LAST_RECT],
+                         full=True)
+    v.start_reader()
+    drawer = Drawer(":1")
+    drawer.start()
+    time.sleep(2)
+    drawer.end()
+    time.sleep(0.5)
+    check(not v.video, f"no LastRect, -1027: no video frame ({len(v.video)})")
+    check(len(v.images) > 0, f"no LastRect, -1027: image rects arrive ({len(v.images)})")
+    check(v.reader_error is None, f"no LastRect, -1027: the viewer stays connected and in sync ({v.reader_error!r})")
+    v.close()
+
+
 def start_xvnc(disp, port, log, *args):
     return subprocess.Popen(["Xvnc", f":{disp}", "-depth", "24", "-ac", "-tst", "-desktop", NAME,
                              "-websocketPort", str(port), "-interface", "127.0.0.1",
@@ -204,10 +220,10 @@ def start_xvnc(disp, port, log, *args):
                             stdout=open(log, "w"), stderr=subprocess.STDOUT)
 
 
-def step8():
+def step9():
     log, port = "/tmp/xvnc3.log", 6903
     args = list(CHART)
-    args[args.index("-VideoQualityCRFCQP") + 1] = "0"   # lossless: a noise IDR is far over 4 MiB
+    args[args.index("-VideoQualityCRFCQP") + 1] = "0"   # lossless: a noise frame is far over 4 MiB
     x3 = start_xvnc(3, port, log, "-geometry", "4096x2160", *args)
     v = None
     try:
@@ -223,18 +239,31 @@ def step8():
         root = d.screen().root
         gc = root.create_gc()
         w, h = d.screen().width_in_pixels, d.screen().height_in_pixels
+        top = h * 3 // 4
+        # Video paints the bottom strip: a white block there.
+        root.fill_rectangle(root.create_gc(foreground=d.screen().white_pixel), 64, top + 64, 256, 256)
+        d.sync()
+        time.sleep(1)   # the block is in a video frame, not in the update that fails below
+        check(len(v.video) > 0, f"video paints a block in the bottom strip ({len(v.video)} frames)")
+        # Noise over the top three quarters in one CopyArea: one frame far over 4 MiB.
+        pm = root.create_pixmap(w, top, d.screen().root_depth)
         rows = 15   # one PutImage stays under the 256 KiB core request limit
-        for y in range(0, h, rows):
-            root.put_image(gc, 0, y, w, min(rows, h - y), X.ZPixmap, 24, 0, random.randbytes(w * min(rows, h - y) * 4))
+        for y in range(0, top, rows):
+            pm.put_image(gc, 0, y, w, min(rows, top - y), X.ZPixmap, 24, 0, random.randbytes(w * min(rows, top - y) * 4))
+        t_noise = time.monotonic()
+        root.copy_area(gc, pm, 0, 0, w, top, 0, 0)
         d.sync()
         check(wait_for(lambda: log_count("over 4 MiB", log) > 0, 60, 0.1),
               "log: video encode failed ... frame over 4 MiB")
         print("".join(ln for ln in open(log, errors="replace") if "video encode failed" in ln), end="", flush=True)
+        check(wait_for(lambda: any(t > t_noise and y >= top for t, _, y, _, _ in v.images), 10, 0.1),
+              "the idle lossless refresh repaints the video-painted bottom strip as images")
+        pm.free()
         n_video = len(v.video)
         t_fill = time.monotonic()
         root.fill_rectangle(root.create_gc(foreground=d.screen().white_pixel), 0, 0, w, h)
         d.sync()
-        check(wait_for(lambda: any(t > t_fill for t in v.images), 60, 0.1) and v.reader_error is None,
+        check(wait_for(lambda: any(t > t_fill for t, *_ in v.images), 60, 0.1) and v.reader_error is None,
               f"the viewer stays in sync and the next updates are images ({v.reader_error!r})")
         check(len(v.video) == n_video, "no video frame after the failure until the viewer asks again")
         t1 = switch(v, MODE_H264)
@@ -257,7 +286,7 @@ def step8():
             x3.wait()
 
 
-def step9():
+def step10():
     aside = "/tmp/libavcodec-aside"
     os.makedirs(aside, exist_ok=True)
     moved = []
@@ -283,7 +312,7 @@ def step9():
         shutil.rmtree(aside, ignore_errors=True)
 
 
-def step10():
+def step11():
     r = subprocess.run("apt-get install -y -qq ffmpeg >/dev/null 2>&1", shell=True)
     check(r.returncode == 0, "ffmpeg installed")
     r = subprocess.run(["ffmpeg", "-v", "error", "-f", "h264", "-i", STREAM, "-f", "null", "-"],
@@ -301,7 +330,7 @@ def step_timeout(signum, frame):
 
 signal.signal(signal.SIGALRM, step_timeout)
 failed = []
-for n, step in enumerate((step1, step2, step3, step4, step5, step6, step7, step8, step9, step10), 1):
+for n, step in enumerate((step1, step2, step3, step4, step5, step6, step7, step8, step9, step10, step11), 1):
     print(f"--- step {n}: {step.__name__}", flush=True)
     signal.alarm(300)
     try:

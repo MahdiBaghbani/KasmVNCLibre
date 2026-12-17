@@ -3,16 +3,20 @@ kasmvnc (1.5.2-1+libre5) unstable; urgency=medium
   * KasmVNCLibre: H.264 video stream. A viewer picks the server's video
     codec or images per connection, whatever IgnoreClientSettingsKasm says;
     the x264 preset and slice threads come from the VideoPreset and
-    VideoThreads Xvnc params. A failed frame writes nothing and drops that
-    viewer to images with a fresh encoder; every return to video starts with
-    a keyframe. Idle video viewers still get name, cursor and LED updates;
+    VideoThreads Xvnc params. Video needs LastRect; a viewer without it
+    gets images. A failed frame writes nothing, drops that viewer to images
+    and marks its whole screen for the lossless refresh. Any image update
+    frees the viewer's encoders; the next video frame after one is a
+    keyframe. Idle video viewers still get name, cursor and LED updates;
     image viewers get the lossless refresh.
   * KasmVNCLibre: only libavcodec and libavutil, loaded by soname (Depends
     libavcodec61, libavutil59); the video-file benchmark is removed. With
     videoCodec set, Xvnc exits when its H.264 self-test fails.
   * KasmVNCLibre: the web client starts every connection in images and
-    switches to H.264 once the browser has decoded a test frame; no stream
-    mode selector, override or stored mode.
+    switches to H.264 once the browser has decoded a 64x64 High-profile
+    test keyframe from the stream's x264 settings. The test gets 2 s; a
+    test that errors, ends without a frame or times out means images. No
+    stream mode selector, override or stored mode.
 
  -- Mahdi Baghbani <mahdi-baghbani@azadehafzar.io>  Thu, 17 Dec 2026 21:00:00 +0000
 

@@ -17,10 +17,10 @@ docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/libre:/libre:ro" -e DEB="/dist/
     || { echo "patched web client not found in the bundle" >&2; exit 1; }
   grep -rqF "KasmVNCLibre: input paused banner" /usr/share/kasmvnc/www/ \
     || { echo "input paused banner not found in the bundle" >&2; exit 1; }
-  for s in "KasmVNCLibre: stream mode" avc1.640033; do
+  for s in "KasmVNCLibre: stream mode" avc1.640033 "test decode did not finish within"; do
     grep -rqF "$s" /usr/share/kasmvnc/www/ || { echo "$s not found in the bundle" >&2; exit 1; }
   done
-  for s in kasm_video_codecs_v1 kasmvnc_mode_preference set_streaming_mode noVNC_setting_stream_mode; do
+  for s in kasm_video_codecs_v1 kasmvnc_mode_preference set_streaming_mode noVNC_setting_stream_mode preferSoftwareDecode; do
     ! grep -rqF "$s" /usr/share/kasmvnc/www/ || { echo "$s is still in the bundle" >&2; exit 1; }
   done
   # Locked desktop size: throwaway owner credentials, short settle and unlock times.

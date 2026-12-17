@@ -86,7 +86,7 @@ class Viewer:
         self.name = self.read(struct.unpack(">I", self.read(4))[0]).decode()
         self.names = []                    # (time, name) of every DesktopName update
         self.video = []                    # (time, key, H.264 payload) of every KasmVideo frame rect
-        self.images = []                   # time of every other pixel rect
+        self.images = []                   # (time, x, y, w, h) of every other pixel rect
         self.area = (0, 0, self.w, self.h) if full else (0, 0, 1, 1)
         self.reader = None
         self.reader_error = None
@@ -158,14 +158,13 @@ class Viewer:
                     break
                 if enc == ENC_RAW:
                     self.read(w * h * self.bpp // 8)
-                    self.images.append(time.monotonic())
+                    self.images.append((time.monotonic(), x, y, w, h))
                 elif enc == ENC_KASM_VIDEO:
-                    # u8 screen, u8 control (0x10 H.264, 0x00 skip: nothing follows), u8 type, u8 key,
-                    # compact length, payload
-                    _, ctl = self.read(2)
-                    if ctl != 0:
-                        _, key = self.read(2)
-                        self.video.append((time.monotonic(), key, self.read(self.read_compact())))
+                    # u8 screen, u8 control (0x10 H.264), u8 type, u8 key, compact length, payload
+                    _, ctl, _, key = self.read(4)
+                    if ctl != 0x10:
+                        raise ValueError(f"unexpected KasmVideo control {ctl:#x}")
+                    self.video.append((time.monotonic(), key, self.read(self.read_compact())))
                 elif enc == ENC_EXT_DESKTOP_SIZE:
                     n = self.read(4)[0]
                     self.read(16 * n)
