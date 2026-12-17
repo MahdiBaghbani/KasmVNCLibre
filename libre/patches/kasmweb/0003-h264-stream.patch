@@ -1,5 +1,5 @@
 diff --git a/app/ui.js b/app/ui.js
-index 60fc27dc..916a111d 100644
+index 60fc27dc..dbf482a4 100644
 --- a/app/ui.js
 +++ b/app/ui.js
 @@ -49,7 +49,7 @@ import {
@@ -83,19 +83,21 @@ index 60fc27dc..916a111d 100644
      applyStreamMode(mode, configuration) {
          UI.toggleStreamModeGroupVisibility(mode);
  
-@@ -943,47 +924,22 @@ const UI = {
+@@ -941,49 +922,27 @@ const UI = {
+         const framerateSettingName = isImageMode ? 'framerate_image_mode' : 'framerate_streaming_mode';
+         const frameRate = parseInt(UI.getSetting(framerateSettingName));
          UI.updateQuality(frameRate);
-         UI.rfb?._requestFullRefresh();
- 
+-        UI.rfb?._requestFullRefresh();
+-
 -        const streamModeElem = UI.getSettingElement(UI_SETTINGS.STREAM_MODE);
 -        const modeName = [...streamModeElem.options]
 -            .find(option => Number(option.value) === mode)?.text;
--
+ 
 -        Log.Info('Switching to mode: ', modeName ? modeName : 'Unknown Mode ', 'value:', mode);
 -
 -        if (!WebUtil.isInsideKasmVDI() || UI.getSettingElement(UI_SETTINGS.SHOW_NOTIFICATIONS) || WebUtil.getConfigVar(UI_SETTINGS.SHOW_NOTIFICATIONS))
 -            showNotification(modeName || 'Mode Changed');
-+        Log.Info('KasmVNCLibre: stream mode ' + mode);
++        Log.Warn('KasmVNCLibre: stream mode ' + mode);
      },
  
 -    initStreamModeSetting(codecs, configurations) {
@@ -139,12 +141,16 @@ index 60fc27dc..916a111d 100644
 -        Log.Debug('Selected streaming mode: ', selectedValue);
 -        Log.Debug('Codec configuration:',  config);
 -        UI.sendMessage("update_codecs", {current: streamModeElem.value, codecs: availableModes});
++        const switched = mode !== Number(UI.getSetting(UI_SETTINGS.STREAM_MODE));
 +        WebUtil.setSetting(UI_SETTINGS.STREAM_MODE, mode);
 +        UI.applyStreamMode(mode, configurations?.[mode]);
++        // A switch needs a full frame in the new mode; a connect that stays in images needs none.
++        if (switched)
++            UI.rfb?._requestFullRefresh();
      },
  
      updateQualitySliderRange(codecId, config) {
-@@ -1015,56 +971,6 @@ const UI = {
+@@ -1015,56 +974,6 @@ const UI = {
          UI.saveSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY);
      },
  
@@ -201,7 +207,7 @@ index 60fc27dc..916a111d 100644
      showStatus(text, statusType, time, kasm = false) {
          // If inside the full Kasm CDI framework, don't show messages unless explicitly told to
          if (WebUtil.isInsideKasmVDI() && !kasm) {
-@@ -1874,8 +1780,8 @@ const UI = {
+@@ -1874,8 +1783,8 @@ const UI = {
          UI.rfb.addEventListener("badencoding", (e) => {
              Log.Warn("Reconnecting due to encoding error or corrupted frame...");
  
@@ -212,7 +218,7 @@ index 60fc27dc..916a111d 100644
              UI.forceReconnect = true;
              UI.disconnect();
          });
-@@ -1896,7 +1802,7 @@ const UI = {
+@@ -1896,7 +1805,7 @@ const UI = {
          UI.rfb.addEventListener("imagemode", UI.switchToImageMode);
          UI.rfb.addEventListener("videocodecschange", (e) => {
              Log.Info('Codec configurations received:', e.detail?.configurations);
@@ -221,7 +227,7 @@ index 60fc27dc..916a111d 100644
          });
  
          UI.rfb.translateShortcuts = UI.getSetting('translate_shortcuts');
-@@ -1904,6 +1810,8 @@ const UI = {
+@@ -1904,6 +1813,8 @@ const UI = {
          UI.rfb.scaleViewport = UI.getSetting('resize') === 'scale';
          UI.rfb.resizeSession = UI.getSetting('resize') === 'remote';
  
@@ -230,7 +236,7 @@ index 60fc27dc..916a111d 100644
          UI.setConnectionQualityValues();
  
          UI.rfb.compressionLevel = parseInt(UI.getSetting('compression'));
-@@ -2211,18 +2119,9 @@ const UI = {
+@@ -2211,18 +2122,10 @@ const UI = {
      switchToImageMode(e) {
          Log.Warn('Switching to image mode due to decoder error or incompatibility');
  
@@ -247,10 +253,11 @@ index 60fc27dc..916a111d 100644
 -        }));
 -
 -        UI.sendMessage("update_codecs", {current: mode, codecs: availableModes});
++        UI.rfb?._requestFullRefresh();
      },
  
      //send message to parent window
-@@ -2378,28 +2277,6 @@ const UI = {
+@@ -2378,28 +2281,6 @@ const UI = {
                          UI.rfb.terminate();
                      }
                      break;
@@ -289,6 +296,43 @@ HcmV?d00001
 literal 33
 ocmWe);NoInU|=@?|Lpn+CL=)sh6zCK0tN-fqZI+EEq50H0DsE~egFUf
 
+diff --git a/core/assets/avc.bin b/core/assets/avc.bin
+index e2aab1165f2e4f7e2000e28f1e1dc2a0f716743f..17643d88ada83ecbbd7b56c907589feb52e890ed 100644
+GIT binary patch
+delta 1286
+zcmV+h1^N2f1&s|V00001XJh~hth6CE0w4eY0{|cZ00t4_MAQHP00C(43CjQg0R{#C
+z|4flA9sxCxSuFuIk%u-mF(7hfW<4<=WMyJ(Z)0mcF*-0hFd$)WVQhJGWj!!>GdeJM
+zF)=eBZDl=ZWq2TSbz*I0Ju;E=A^|Xy76Bm&Fd#U1IAmjVJu#C(0W=FRAarPQWnpA<
+zJu#Dk0eMR?AZulLX>N2qGBhA-WqE0CbYE?0Zap#}b7N(0Wn*=8Jv1;NX>N3KVPA4(
+zW^!e7Xgx3>a$`MXa%LcHVsvt4Wj!z;V{&FaGB}e~0!M!*(yaZ^o7uMJ*}nd8Z4}4H
+zhoZWnYgts}MTCNOa8?xJzyz$-lFCgju=olM=h5U%F3Ia{94eM0(?v}-m%boHZB=JM
+z?V2FlAeIQHss@qLfu{XOMzwU`c*xV}_?|d_={~sT6EsX;u`b5bG`WE%dk|3+40d3D
+z>0W}z4eWm_paWwoQq{n`<+)YTQZTS>utX<5qTO}TX4G4-Md1j0^UaO$-xGg?eMu3%
+zx{n>aYByEQv3fA@CTss+(~ywPffn(Y2`R?5Ny?uF--l^hgR^UaNTR$(>jFt5AKrZ@
+zGOURHl_W(<q4pnuFHDGneYSJ(4Xcbk8+h*xSgC&|&Eo+hm${NQ0&3fYl1pCsTn-=L
+zchgR!bx(g7!6Y~ouPuH_dDD=4Ma#|d!nn4_|EmHg0E;H_O4Wx#<zsP)i~2+KZae;J
+zzFku)oZ3}3&n81<nEXGUi12Jq^82UC&(Pa@Q@j4I$w1$<Ne`r-`Tg*eN3`67^8-Is
+z=w^TE6W8aQSU?0*>+RlK85#cc*<cF)pf78Kh-}X;Gpad!x~RXnWr=9tod5m!bquDJ
+zF=A?R99|3>pd9kYkdv%U+$g$1Z=J%b40~<0wJ;Cw7HByq)zJ~Lhi&gUL5;mB;JbFA
+zm+Z&%^;k)fo1a5h=`oH@J(E2}KkFt!P$hpsNYg)xNUNHWpJ0WuM5*A|$h=DjO+QLK
+z6r1NYcyQ$#KJvM}{O}p+^L@wRyrxiHRWC<!T{l%atqAH#Hi{DIK_e;wc&(Rw)3$dT
+zY0w#FZa??6WX{mJ_yf-Ymn#z}c~?PPy**71H(3{+8oGn4b|BaTYw%gJB&?`evfY0{
+z-MWvp$FQ?(hir!LdH17eGbC{(cP>+vfKx<5L!@Q@s_R~NmpilcR=tnYw5@ynj=F<M
+zc*<$^w)Y3D_tga+N(w*Fv$nl=j}#)_`u}fPL=C80WQ%YxQ@G@67PMHH6yQORE{YC)
+z)`j)hJcX*MIm5qQm`wU}IQsX&S@(Y*s;ELO8@_q*lfJZAaCC{)C|5X{;)YDSCdT9?
+z6wEl!tb)n9fA<DHGOz7IuBCUXr$<Hf7p6a<T{E@3fO{q=%0Kh=`Ks)IlS|V6#-u3A
+z`s=5%pZms09m$LEqvdOHuvnOc0T8{9B<kK#M;gAA88VNlVgTY<yd@;LpmKk{Tpp=^
+z>{!mIVrhkgkshWa<qhON_Jt`7T`l0n=4$ezHH8lwvM=YFT4!;c)m<ZK(h%0>iRp>t
+z#Nt?4R&tY0Un9F6*feehcDlrInUR+@SIT@x%Q$;JxP|Q<C7G}NsMOj7`HxZ4kr%PT
+wFzwmbeI`cfk!SqP52a|%x0)JTyz@dp#>nX&p=U(?ir1Gh!=v~pxdcd3T@>?V_5c6?
+
+delta 304
+zcmeC>y~(P>z`($m?sP!zCKF2zivt4#GXt1tKH5DAB$aWx`LqI%W@G*TKWCzr9KVS|
+zk+GqHg@UnRs-b0?<wQ?iM&pU)W@ZKoMX71F#tJE^Njdq+*|vsO237_NiFt`RmBp#H
+z1{FYlg`uILLT;*UMrwsZacL5eWj^t-5~JZ{HbzA*Lj{Wpi<IONTZ74lj3zv~MhYbv
+zMX8A?#kMAs3m7XU4HU9dD>L&-Y>iA|%=p~QJX^!bj7;(>@j3bV*@+oI^|mHJmn7RJ
+t7o{oWCY2PWrrH`R06Dfs#*<B$+-+Fv|NrNAWngr=uMPpRrPql>4FEExWAy+4
+
 diff --git a/core/assets/hevc.bin b/core/assets/hevc.bin
 deleted file mode 100644
 index a480d51ca195aa312632bfb39a4f2ba03c70dc11..0000000000000000000000000000000000000000
@@ -326,10 +370,10 @@ zpTL2UoVr@Yz|v0!BvjfMZ36+nCeVUDaS^RaY2a$~3JL)%{-w|({OY+je)7trU+SMP
 V|GN6a_rKrb??3+a%Rin!{0EfdJ(d6f
 
 diff --git a/core/codecs.js b/core/codecs.js
-index 5ffe550a..a4a82f0b 100755
+index 5ffe550a..c98f071e 100755
 --- a/core/codecs.js
 +++ b/core/codecs.js
-@@ -1,165 +1,65 @@
+@@ -1,165 +1,88 @@
  import * as Log from './util/logging';
  import {encodings} from "./encodings.js";
  import avcUrl from './assets/avc.bin?url';
@@ -392,17 +436,19 @@ index 5ffe550a..a4a82f0b 100755
 -    1: CODECS[CODEC_NAMES.AVC],
 -    2: CODECS[CODEC_NAMES.HEVC],
 -    3: CODECS[CODEC_NAMES.AV1]
--};
--
++    1: AVC_CODEC
+ };
+ 
 -let HARDWARE_ACCELERATION = {
 -    [CODEC_NAMES.AVC]: 'prefer-hardware',
 -    [CODEC_NAMES.HEVC]: 'prefer-hardware',
 -    [CODEC_NAMES.AV1]: 'prefer-hardware'
-+    1: AVC_CODEC
- };
- 
--const CACHE_CODECS_KEY = 'kasm_video_codecs_v1';
+-};
 -
+-const CACHE_CODECS_KEY = 'kasm_video_codecs_v1';
++// A test decode that has not settled by then counts as failed: the page starts in images.
++const DETECT_TIMEOUT_MS = 2000;
+ 
 -const CODEC_TEST_FRAMES = {
 -    AVC: {url: avcUrl, codec: CODECS[CODEC_NAMES.AVC], w: 128, h: 128},
 -    HEVC: {url: hevcUrl, codec: CODECS[CODEC_NAMES.HEVC], w: 128, h: 128},
@@ -432,7 +478,12 @@ index 5ffe550a..a4a82f0b 100755
 +        this._avc = false;
      }
  
-+    // Test-decodes an H.264 keyframe on every page load; nothing is cached.
++    // Test-decodes an H.264 keyframe on every page load; nothing is cached. The test frame
++    // (assets/avc.bin) is a 64x64 High-profile keyframe (CABAC, 8x8 transform) from the stream's own
++    // x264 settings:
++    //   ffmpeg -f lavfi -i testsrc2=size=64x64:rate=24 -frames:v 1 -pix_fmt yuv420p -c:v libx264
++    //     -preset veryfast -tune zerolatency -profile:v high -crf 28 -g 24 -f h264 avc.bin
++    // The fetch and both decode attempts together get DETECT_TIMEOUT_MS; anything else means images.
      async detect() {
 -        const cached = localStorage.getItem(CACHE_CODECS_KEY);
 -        if (cached) {
@@ -484,6 +535,34 @@ index 5ffe550a..a4a82f0b 100755
 -            } catch (error) {
 -                Log.Warn(`${name}: frame fetch failed, falling back to isConfigSupported: ${error}`);
 -                this._capabilities[name] = await this._tryDetect(codec);
+-            }
+-        }
+-
+-        localStorage.setItem(CACHE_CODECS_KEY, JSON.stringify({
+-            capabilities: this._capabilities,
+-            hwAcceleration: HARDWARE_ACCELERATION
+-        }));
++        let timer;
++        const timeout = new Promise((resolve) => {
++            timer = setTimeout(() => {
++                Log.Warn(`AVC: test decode did not finish within ${DETECT_TIMEOUT_MS} ms`);
++                resolve({avc: false, software: false});
++            }, DETECT_TIMEOUT_MS);
++        });
++        const result = await Promise.race([this._detectAvc(), timeout]);
++        clearTimeout(timer);
+ 
+-        Log.Debug('Codec capabilities detected and cached:', this._capabilities);
++        this._avc = result.avc;
++        avcNeedsSoftware = result.software;
++        Log.Debug('AVC decode: ', this._avc, ' software: ', avcNeedsSoftware);
+         return this;
+     }
+ 
+-    async _tryDetect(config) {
+-        let support = await VideoDecoder.isConfigSupported(config);
+-        return support.supported;
++    async _detectAvc() {
 +        try {
 +            const response = await fetch(avcUrl);
 +            if (!response.ok)
@@ -498,39 +577,26 @@ index 5ffe550a..a4a82f0b 100755
 +                hardwareAcceleration: 'prefer-hardware'
 +            };
 +
-+            this._avc = await this._tryDecode(data, config);
-+            if (!this._avc) {
-+                Log.Warn('AVC: hardware decode failed, retrying with software');
-+                config.hardwareAcceleration = 'prefer-software';
-+                this._avc = await this._tryDecode(data, config);
-+                avcNeedsSoftware = this._avc;
-             }
++            if (await this._tryDecode(data, config))
++                return {avc: true, software: false};
++
++            Log.Warn('AVC: hardware decode failed, retrying with software');
++            config.hardwareAcceleration = 'prefer-software';
++            const avc = await this._tryDecode(data, config);
++            return {avc, software: avc};
 +        } catch (error) {
 +            Log.Warn(`AVC: test decode failed: ${error}`);
-+            this._avc = false;
-         }
- 
--        localStorage.setItem(CACHE_CODECS_KEY, JSON.stringify({
--            capabilities: this._capabilities,
--            hwAcceleration: HARDWARE_ACCELERATION
--        }));
--
--        Log.Debug('Codec capabilities detected and cached:', this._capabilities);
-+        Log.Debug('AVC decode: ', this._avc, ' software: ', avcNeedsSoftware);
-         return this;
++            return {avc: false, software: false};
++        }
      }
  
--    async _tryDetect(config) {
--        let support = await VideoDecoder.isConfigSupported(config);
--        return support.supported;
--    }
--
 -    async _tryDecode(data, config, name) {
++    // Resolves true on a decoded frame; an error, or a flush that ends without a frame, is false.
 +    async _tryDecode(data, config) {
          return new Promise((resolve) => {
              const decoder = new VideoDecoder({
                  output: frame => {
-@@ -171,7 +71,7 @@ export default class CodecDetector {
+@@ -171,19 +94,20 @@ export default class CodecDetector {
                  error: e => {
                      if (decoder.state !== 'closed')
                          decoder.close();
@@ -539,16 +605,24 @@ index 5ffe550a..a4a82f0b 100755
                      resolve(false);
                  },
              });
-@@ -183,7 +83,7 @@ export default class CodecDetector {
-                 });
- 
+             try {
+                 decoder.configure(config);
+                 decoder.decode(new EncodedVideoChunk({type: 'key', timestamp: 0, data: data}));
+-                decoder.flush().catch(e => {
++                decoder.flush().then(() => {
++                    if (decoder.state !== 'closed')
++                        decoder.close();
+                     resolve(false);
+-                });
+-
++                }, () => resolve(false));
              } catch (e) {
 -                Log.Warn(`Error decoding ${name} using ${config.hardwareAcceleration}:`, e);
 +                Log.Warn(`Error decoding AVC using ${config.hardwareAcceleration}:`, e);
                  if (decoder.state !== 'closed')
                      decoder.close();
                  resolve(false);
-@@ -191,24 +91,8 @@ export default class CodecDetector {
+@@ -191,24 +115,8 @@ export default class CodecDetector {
          });
      }
  
@@ -578,7 +652,7 @@ index 5ffe550a..a4a82f0b 100755
 \ No newline at end of file
 +}
 diff --git a/core/decoders/kasmvideo.js b/core/decoders/kasmvideo.js
-index b00a0d01..4830a243 100644
+index b00a0d01..e2ab9956 100644
 --- a/core/decoders/kasmvideo.js
 +++ b/core/decoders/kasmvideo.js
 @@ -11,7 +11,7 @@
@@ -590,7 +664,18 @@ index b00a0d01..4830a243 100644
  import {encodings} from "../encodings.js";
  
  //avc1.4d002a - main
-@@ -78,7 +78,7 @@ export default class KasmVideoDecoder {
+@@ -50,9 +50,7 @@ export default class KasmVideoDecoder {
+ 
+         let ret;
+ 
+-        if (this._ctl === 0x00) {
+-            ret = this._skipRect(x, y, width, height, sock, display, depth, frameId);
+-        } else if ((this._ctl === 0x01) || (this._ctl === 0x02) || (this._ctl === 0x03)) {
++        if ((this._ctl === 0x01) || (this._ctl === 0x02) || (this._ctl === 0x03)) {
+             ret = this._processVideoFrameRect(this._screenId, this._ctl, x, y, width, height, sock, display, depth, frameId);
+         } else {
+             throw new Error("Illegal KasmVideo compression received (ctl: " + this._ctl + ")");
+@@ -78,7 +76,7 @@ export default class KasmVideoDecoder {
              displayAspectWidth: screen.width,
              displayAspectHeight: screen.height,
              optimizeForLatency: true,
@@ -599,6 +684,18 @@ index b00a0d01..4830a243 100644
          };
  
          Log.Debug('Applying decoder config: ', config);
+@@ -98,11 +96,6 @@ export default class KasmVideoDecoder {
+         screen.height = height;
+     }
+ 
+-    _skipRect(x, y, width, height, _sock, display, _depth, frameId) {
+-        display.clearRect(x, y, width, height, 0, frameId, false);
+-        return true;
+-    }
+-
+     _handleProcessVideoChunk(frame) {
+         // End video decode timing
+         const decodeTime = performance.now() - this._decodingStartedTime;
 diff --git a/core/display.js b/core/display.js
 index 93fef11b..6b193fc0 100644
 --- a/core/display.js
@@ -638,6 +735,20 @@ index 93fef11b..6b193fc0 100644
          }
  
          const ts = ++this._localDecoderTs;
+diff --git a/core/rfb.js b/core/rfb.js
+index b3bee2fa..ee0c5cfe 100644
+--- a/core/rfb.js
++++ b/core/rfb.js
+@@ -810,9 +810,6 @@ export default class RFB extends EventTargetMixin {
+         if (value !== this._streamMode) {
+             this._streamMode = value;
+             this._pendingApplyEncodingChanges = true;
+-            if (this._display) {
+-                this._display.preferSoftwareDecode = value === encodings.pseudoEncodingStreamingModeAVCNVENC;
+-            }
+         }
+     }
+ 
 diff --git a/index.html b/index.html
 index ed72bacc..67bba7d8 100644
 --- a/index.html
