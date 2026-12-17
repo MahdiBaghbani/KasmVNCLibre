@@ -1,0 +1,660 @@
+diff --git a/app/ui.js b/app/ui.js
+index 60fc27dc..916a111d 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -49,7 +49,7 @@ import {
+     UI_FPS_CHART, FPS
+ } from './constants.js';
+ import {encodings} from "../core/encodings.js";
+-import CodecDetector, {CODEC_VARIANT_NAMES, preferredCodecs} from "../core/codecs";
++import CodecDetector from "../core/codecs";
+ import { perfLogger } from '../core/util/performance-logger.js';
+ 
+ // Enable performance logging
+@@ -102,7 +102,8 @@ const UI = {
+         return this.multiMonitorSupport;
+     },
+     codecDetector: null,
+-    forcedCodecs: [],
++    // KasmVNCLibre: set by a corrupt rect (badencoding); the next connect of this page stays in images once.
++    fallbackImageMode: false,
+ 
+     prime: async () => {
+         await WebUtil.initSettings();
+@@ -110,7 +111,7 @@ const UI = {
+             const detector = await (new CodecDetector()).detect();
+             UI.codecDetector = detector;
+ 
+-            Log.Debug('Supported Codecs: ', detector.getSupportedCodecs());
++            Log.Debug('Supported codec ids: ', detector.getSupportedCodecIds());
+         } catch (e) {
+             Log.Warn('Failed to detect codecs: ', e);
+         }
+@@ -335,9 +336,9 @@ const UI = {
+         UI.initSetting('enable_ime', false);
+         UI.initSetting('enable_webrtc', false);
+         UI.initSetting('enable_hidpi', false);
+-        UI.initSetting('fallback_image_mode', false);
+ 
+-        UI.initSetting(UI_SETTINGS.STREAM_MODE, encodings.pseudoEncodingStreamingModeJpegWebp);
++        // KasmVNCLibre: the stream mode lives in memory only and starts in images.
++        WebUtil.setSetting(UI_SETTINGS.STREAM_MODE, encodings.pseudoEncodingStreamingModeJpegWebp);
+         // UI.initSetting(UI_SETTINGS.HW_PROFILE, UI_SETTING_PROFILE_OPTIONS.BASELINE);
+         UI.initSetting(UI_SETTINGS.GOP, this.getSetting('framerate'));
+         UI.initSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY, 43);
+@@ -378,19 +379,6 @@ const UI = {
+ 
+         UI.setupSettingLabels();
+         UI.updateQuality();
+-
+-        // VDI setting
+-        let val = WebUtil.getConfigVar('kasmvnc_mode_preference');
+-        if (val === 'image') {
+-            UI.forcedCodecs = [encodings.pseudoEncodingStreamingModeJpegWebp];
+-            Log.Debug('VDI setting: image');
+-            return;
+-        }
+-
+-        if (val != null) {
+-            UI.forcedCodecs = val.split('|').map(Number);
+-            Log.Debug('VDI setting: ' + UI.forcedCodecs);
+-        }
+     },
+     initMouseButtonMapper() {
+         const mouseButtonMapper = new MouseButtonMapper();
+@@ -708,7 +696,6 @@ const UI = {
+         UI.addSettingChangeHandler('enable_threading');
+         UI.addSettingChangeHandler('enable_threading', UI.threading);
+ 
+-        UI.addSettingChangeHandler(UI_SETTINGS.STREAM_MODE, UI.streamMode);
+         // UI.addSettingChangeHandlerByName(UI_SETTINGS.HW_PROFILE);
+         UI.addSettingChangeHandlerByName(UI_SETTINGS.GOP);
+         UI.addSettingChangeHandlerByName(UI_SETTINGS.VIDEO_STREAM_QUALITY);
+@@ -911,12 +898,6 @@ const UI = {
+         UI.saveSetting(UI_SETTINGS.PRESET);
+     },
+ 
+-    streamMode(event) {
+-        const value = Number(event.target.value);
+-        UI.saveSetting(UI_SETTINGS.STREAM_MODE);
+-        UI.applyStreamMode(value, event.configuration);
+-    },
+-
+     applyStreamMode(mode, configuration) {
+         UI.toggleStreamModeGroupVisibility(mode);
+ 
+@@ -943,47 +924,22 @@ const UI = {
+         UI.updateQuality(frameRate);
+         UI.rfb?._requestFullRefresh();
+ 
+-        const streamModeElem = UI.getSettingElement(UI_SETTINGS.STREAM_MODE);
+-        const modeName = [...streamModeElem.options]
+-            .find(option => Number(option.value) === mode)?.text;
+-
+-        Log.Info('Switching to mode: ', modeName ? modeName : 'Unknown Mode ', 'value:', mode);
+-
+-        if (!WebUtil.isInsideKasmVDI() || UI.getSettingElement(UI_SETTINGS.SHOW_NOTIFICATIONS) || WebUtil.getConfigVar(UI_SETTINGS.SHOW_NOTIFICATIONS))
+-            showNotification(modeName || 'Mode Changed');
++        Log.Info('KasmVNCLibre: stream mode ' + mode);
+     },
+ 
+-    initStreamModeSetting(codecs, configurations) {
+-        const streamModeElem = UI.getSettingElement(UI_SETTINGS.STREAM_MODE);
+-        if (!streamModeElem)
+-            return;
+-
+-        streamModeElem.innerHTML = "";
+-
+-        // Always include the JPEG/WEBP image mode (fallback)
+-        const fallbackOption = {
+-            id: encodings.pseudoEncodingStreamingModeJpegWebp,
+-            label: "JPEG/WEBP (Images)"
+-        };
+-        const availableModes = [fallbackOption];
+-
+-        const codecsAvailable = this.getAvailableStreamingModes(codecs);
+-        availableModes.push(...codecsAvailable);
+-
+-        const previousValue = Number(UI.getSetting(UI_SETTINGS.STREAM_MODE));
+-        const selectedValue = this.getBestStreamingMode(availableModes, fallbackOption, previousValue);
+-
+-        availableModes.sort((a, b) => b.id - a.id).forEach(option => {
+-            UI.addOption(streamModeElem, option.label, option.id);
+-        });
+-
+-        streamModeElem.value = selectedValue;
++    // KasmVNCLibre: on the server's codec list (already limited to what this browser decoded), use
++    // SW H.264 unless a corrupt rect asked for one connect in images; anything else is images.
++    chooseStreamMode(codecs, configurations) {
++        let mode = encodings.pseudoEncodingStreamingModeJpegWebp;
++        if (UI.fallbackImageMode) {
++            UI.fallbackImageMode = false;
++            Log.Info('Image mode for this connect after a corrupt frame');
++        } else if (Array.isArray(codecs) && codecs.includes(encodings.pseudoEncodingStreamingModeAVCSW)) {
++            mode = encodings.pseudoEncodingStreamingModeAVCSW;
++        }
+ 
+-        const config = configurations?.[selectedValue];
+-        UI.streamMode({target: streamModeElem, configuration: config});
+-        Log.Debug('Selected streaming mode: ', selectedValue);
+-        Log.Debug('Codec configuration:',  config);
+-        UI.sendMessage("update_codecs", {current: streamModeElem.value, codecs: availableModes});
++        WebUtil.setSetting(UI_SETTINGS.STREAM_MODE, mode);
++        UI.applyStreamMode(mode, configurations?.[mode]);
+     },
+ 
+     updateQualitySliderRange(codecId, config) {
+@@ -1015,56 +971,6 @@ const UI = {
+         UI.saveSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY);
+     },
+ 
+-    getAvailableStreamingModes(codecs) {
+-        let result = [];
+-        if (!Array.isArray(codecs) || codecs.length === 0)
+-            return result;
+-
+-        const forcedCodecs = UI.forcedCodecs;
+-        codecs = forcedCodecs.length > 0
+-            ? forcedCodecs.filter(id => codecs.includes(id))
+-            : codecs;
+-
+-        const codecTuples = codecs.map((id) => {
+-            const label = CODEC_VARIANT_NAMES[id] ? CODEC_VARIANT_NAMES[id] : `Codec ${id}`;
+-            return {id, label};
+-        });
+-
+-        result.push(...codecTuples);
+-
+-        return result;
+-    },
+-
+-    getBestStreamingMode(availableModes, fallbackOption, previousValue) {
+-        let result = fallbackOption.id;
+-        if (UI.forcedCodecs.length > 0) {
+-            const forcedMode = UI.forcedCodecs.find(id => availableModes.some(option => option.id === id));
+-            return forcedMode !== undefined ? forcedMode : fallbackOption.id;
+-        }
+-
+-        // If we had a bad encoding event, force image mode
+-        if (UI.getSetting('fallback_image_mode')) {
+-            UI.forceSetting('fallback_image_mode', false, false);
+-            Log.Info('Defaulting to image mode due to previous encoding error');
+-            return encodings.pseudoEncodingStreamingModeJpegWebp;
+-        }
+-
+-        // Restore selection if possible; otherwise default to JPEG/WEBP
+-        const hasPrevious = availableModes.some(option => option.id === previousValue);
+-
+-        const availableIds = availableModes.map(option => option.id);
+-        const preferredMatch = preferredCodecs.filter(c => availableIds.includes(c));
+-        result = hasPrevious ? previousValue : encodings.pseudoEncodingStreamingModeJpegWebp;
+-
+-        if (preferredMatch.length > 0) {
+-            if (result === encodings.pseudoEncodingStreamingModeJpegWebp) {
+-                result = Math.min(...preferredMatch);
+-            }
+-        }
+-
+-        return result;
+-    },
+-
+     showStatus(text, statusType, time, kasm = false) {
+         // If inside the full Kasm CDI framework, don't show messages unless explicitly told to
+         if (WebUtil.isInsideKasmVDI() && !kasm) {
+@@ -1874,8 +1780,8 @@ const UI = {
+         UI.rfb.addEventListener("badencoding", (e) => {
+             Log.Warn("Reconnecting due to encoding error or corrupted frame...");
+ 
+-            // Switch to image mode and mark that we had a bad encoding event
+-            UI.forceSetting('fallback_image_mode', true, false);
++            // The next connect of this page stays in images once
++            UI.fallbackImageMode = true;
+             UI.forceReconnect = true;
+             UI.disconnect();
+         });
+@@ -1896,7 +1802,7 @@ const UI = {
+         UI.rfb.addEventListener("imagemode", UI.switchToImageMode);
+         UI.rfb.addEventListener("videocodecschange", (e) => {
+             Log.Info('Codec configurations received:', e.detail?.configurations);
+-            UI.initStreamModeSetting(e.detail?.codecs, e.detail?.configurations);
++            UI.chooseStreamMode(e.detail?.codecs, e.detail?.configurations);
+         });
+ 
+         UI.rfb.translateShortcuts = UI.getSetting('translate_shortcuts');
+@@ -1904,6 +1810,8 @@ const UI = {
+         UI.rfb.scaleViewport = UI.getSetting('resize') === 'scale';
+         UI.rfb.resizeSession = UI.getSetting('resize') === 'remote';
+ 
++        // KasmVNCLibre: every connection starts in images; chooseStreamMode switches once the codec list arrives.
++        WebUtil.setSetting(UI_SETTINGS.STREAM_MODE, encodings.pseudoEncodingStreamingModeJpegWebp);
+         UI.setConnectionQualityValues();
+ 
+         UI.rfb.compressionLevel = parseInt(UI.getSetting('compression'));
+@@ -2211,18 +2119,9 @@ const UI = {
+     switchToImageMode(e) {
+         Log.Warn('Switching to image mode due to decoder error or incompatibility');
+ 
+-        const streamModeElem = UI.getSettingElement(UI_SETTINGS.STREAM_MODE);
+         const mode = encodings.pseudoEncodingStreamingModeJpegWebp;
+-        streamModeElem.value = mode;
+-        UI.forceSetting(UI_SETTINGS.STREAM_MODE, mode, false);
++        WebUtil.setSetting(UI_SETTINGS.STREAM_MODE, mode);
+         UI.applyStreamMode(mode);
+-
+-        const availableModes = [...streamModeElem.options].map(option => ({
+-            id: Number(option.value),
+-            label: option.text
+-        }));
+-
+-        UI.sendMessage("update_codecs", {current: mode, codecs: availableModes});
+     },
+ 
+     //send message to parent window
+@@ -2378,28 +2277,6 @@ const UI = {
+                         UI.rfb.terminate();
+                     }
+                     break;
+-                case 'set_streaming_mode':
+-                    let mode = encodings.pseudoEncodingStreamingModeJpegWebp;
+-                    if (event.data.value !== 'image') {
+-                        mode = parseInt(event.data.value);
+-                    }
+-
+-                    UI.forceSetting(UI_SETTINGS.STREAM_MODE, mode, false);
+-                    if (mode !== encodings.pseudoEncodingStreamingModeJpegWebp) {
+-                        const imageQuality = parseInt(UI.getSetting('video_quality'));
+-                        const presets = UI.rfb?.videoCodecConfigurations?.[mode]?.presets;
+-                        if (Array.isArray(presets) && presets.length > 0) {
+-                            const index = Number.isFinite(imageQuality)
+-                                ? Math.max(0, Math.min(presets.length - 1, imageQuality))
+-                                : 0;
+-                            const streamQuality = presets[index];
+-                            if (streamQuality !== undefined) {
+-                                UI.forceSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY, streamQuality, false);
+-                            }
+-                        }
+-                    }
+-                    UI.applyStreamMode(mode);
+-                    break;
+                 case 'set_gop':
+                     UI.forceSetting(UI_SETTINGS.GOP, parseInt(event.data.value), false);
+                     UI.updateQuality();
+diff --git a/core/assets/av1.bin b/core/assets/av1.bin
+deleted file mode 100644
+index 81e7ccf3dc72b8970a7409f0f650b171e50dbcde..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 33
+ocmWe);NoInU|=@?|Lpn+CL=)sh6zCK0tN-fqZI+EEq50H0DsE~egFUf
+
+diff --git a/core/assets/hevc.bin b/core/assets/hevc.bin
+deleted file mode 100644
+index a480d51ca195aa312632bfb39a4f2ba03c70dc11..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 2405
+zcmZ`*L5mzk6rMo^10Dnqxk=$EA*tD(o}G1fp&__RBE;MjB?PRlu9+^jx~rzDdS)jV
+z^Aki6auo4wE_(8$7mxk`!HeKckK#dHzgOKeCW1@S{obppSMR;=d#`6S8jWv_Um9Ot
+zjz1iYo*R8k5Bz)e)5ljvSbJkU{?Ec^FEjRmT6}W%$+&)zw)T%(wENBRxBjcwAdc^i
+zU$`9pe!KbkPglOadi%$3-u>e5kG}i!-bH>iXV=P3n~F_OPOdY~W|R4iDPLrAn&o+U
+zbb9};Zo7*I_ivw_vFU7*PqGL1j}BR>;{$e#=Z$HWo;jX4erE!g2Y23j?~F-XDGAe=
+zbz85Ob!2%qopC&l*)@5cz0;YfrS)nfyt>KWZfSEJqdPq~pui^9FJZARYTJfWCS9ki
+zVv4_PcET23G>XUCD^Z1F%38}e&e6*?xVRVkS7<${A?St~yW~c#l__${p;9i^#WB;Z
+z>mrxI!PCOQ-@$aSc?B&$zQBK2qVh&aRb(vMC=5?g1gOa;*Oi1^BUv7`@^IGG6)!6o
+zy;>AA3PTuUH@vkim$qG4--uQ!EITD4uaS-Nfr++N7iHSsRrIQTh3glV)gshz2UApy
+zvmQYhv86NCsg^ITV~uY4x!NLH1TYBsJY!hn#@cg1x4=g^L=QB%sDz7D6ArLMqpM++
+zms(JMUOsg+N4`5hJQyueql^WqS|z(!98w8F<a+~-i^}v-2S@uUe#GYmM_o|jn#tG|
+z;1$I#J0A2y1z51lD;eo68YCtzcpMgIIfIxG;XR7e!2qW_gVBwSI6?_jb~PZMv1;2Q
+zN69_PFv(Iii5<{c(95>gJ%M64*PxW|L#6nW2w>9@;1`gBZdKLqU{Gzl>=hmwYh$h3
+zWs18|eyPBKJ|tv4kha%}vVk=UfQ7EaJBQ*$izD;b*&gX;jc{zwI$m{2sT;*Miux<5
+zz1UNy6=wTT@c{6gmVs5OG*+G$*(uNxmR#YLxHv4KOo%ZkgR1K_jtW~GG9|p(@>C4p
+zmjp2gAe<m1H>py|Mj8M#HUy(W0HOAq2>R%&!BGXe3KO@er3+hv0<&c&+tnTz96+^D
+zWb(XsE6bI$3luS9((gqt3+WfIEQ<VilChPvjf1Bnh%Q9skW7do2EOq+QXBUg4G}2X
+zd4XY5OedhQD|gB)V`9Y#BESL(D64jfxiO`H!FaC}duUsQj_%NOi5%FZB}Pi=*=pJI
+z8I(l|0Aop{K}6tladbk0Zu?V-QhZ&mfe(!jyGCbAL91(!(x!P4i#ZyKxPjZPvEF&z
+zAT)5X4GXX{@6C-s3>T!;-Zlcz<3ObWgV^$oZY#SX4+foiGfSOkx<<f6eU`+0KBtM9
+zbFw&#84yae<+{_DZwQ*Gj+sO{22`&M^B_%R%x=DN+_^xRlLjccq2XXs33p2keG9k~
+zA@sX&U^hL62{g&({ZyfmA8Kn->!yiHenGiPnJ91_U6t^n?*=J#<);agB+vz9t)9_z
+z<!RJVy}@*)F@e!MK?hj7p!SnvZw><O@jq+E3L@>(=K!KnXb>4KO^=?@C>St%MoqJ2
+zSZ&r|z#wBhazKaElogI3gMM^SBhxA&G1%=URkFh59FFh9j$7B$#%*aP-~xhHbTn{x
+z;epnvK)WHi@4f)Ukp-29%Bt29g(fkqQ%M(E;fDkOPhS&irIz<ZO`WnwRL~b6NEO*r
+zpTL2UoVr@Yz|v0!BvjfMZ36+nCeVUDaS^RaY2a$~3JL)%{-w|({OY+je)7trU+SMP
+V|GN6a_rKrb??3+a%Rin!{0EfdJ(d6f
+
+diff --git a/core/codecs.js b/core/codecs.js
+index 5ffe550a..a4a82f0b 100755
+--- a/core/codecs.js
++++ b/core/codecs.js
+@@ -1,165 +1,65 @@
+ import * as Log from './util/logging';
+ import {encodings} from "./encodings.js";
+ import avcUrl from './assets/avc.bin?url';
+-import hevcUrl from './assets/hevc.bin?url';
+-import av1Url from './assets/av1.bin?url';
+ 
+-export const CODEC_NAMES = {
+-    AVC: 'AVC',
+-    HEVC: 'HEVC',
+-    AV1: 'AV1'
+-}
+-
+-export const CODEC_IDS = {
+-    AVCQSV: encodings.pseudoEncodingStreamingModeAVCQSV,
+-    AVCNVENC: encodings.pseudoEncodingStreamingModeAVCNVENC,
+-    AVCVAAPI: encodings.pseudoEncodingStreamingModeAVCVAAPI,
+-    AVCSW: encodings.pseudoEncodingStreamingModeAVCSW,
+-    AVC: encodings.pseudoEncodingStreamingModeAVC,
+-
+-    HEVCQSV: encodings.pseudoEncodingStreamingModeHEVCQSV,
+-    HEVCNVENC: encodings.pseudoEncodingStreamingModeHEVCNVENC,
+-    HEVCVAAPI: encodings.pseudoEncodingStreamingModeHEVCVAAPI,
+-    HEVCSW: encodings.pseudoEncodingStreamingModeHEVCSW,
+-    HEVC: encodings.pseudoEncodingStreamingModeHEVC,
+-
+-    AV1QSV: encodings.pseudoEncodingStreamingModeAV1QSV,
+-    AV1VAAPI: encodings.pseudoEncodingStreamingModeAV1VAAPI,
+-    AV1NVENC: encodings.pseudoEncodingStreamingModeAV1NVENC,
+-    AV1SW: encodings.pseudoEncodingStreamingModeAV1SW,
+-    AV1: encodings.pseudoEncodingStreamingModeAV1
+-}
+-
+-export const CODEC_VARIANT_NAMES = {
+-    [CODEC_IDS.AVCQSV]: 'HW H.264/AVC (QSV)',
+-    [CODEC_IDS.AVCNVENC]: 'HW H.264/AVC (NVENC)',
+-    [CODEC_IDS.AVCVAAPI]: 'HW H.264/AVC (VAAPI)',
+-    [CODEC_IDS.AVCSW]: 'SW H.264/AVC',
+-
+-    [CODEC_IDS.HEVCQSV]: 'HW H.265/HEVC (QSV)',
+-    [CODEC_IDS.HEVCNVENC]: 'HW H.265/HEVC (NVENC)',
+-    [CODEC_IDS.HEVCVAAPI]: 'HW H.265/HEVC (VAAPI)',
+-    [CODEC_IDS.HEVCSW]: 'SW H.265/HEVC',
+-
+-    [CODEC_IDS.AV1QSV]: 'HW AV1 (QSV) (experimental)',
+-    [CODEC_IDS.AV1NVENC]: 'HW AV1 (NVENC) (experimental)',
+-    [CODEC_IDS.AV1VAAPI]: 'HW AV1 (VAAPI) (experimental)',
+-    [CODEC_IDS.AV1SW]: 'SW AV1 (experimental)'
+-}
+-
+-const CODECS = {
+-    [CODEC_NAMES.AVC]: 'avc1.64001F', // avc1.42E01E', avc1.42e01f
+-    [CODEC_NAMES.HEVC]: 'hev1.1.6.L123.B0',
+-    [CODEC_NAMES.AV1]: 'av01.0.04M.08'
+-};
++// KasmVNCLibre: H.264 is the only video codec. High profile, level 5.1: the server's stream goes up to 4096 wide.
++const AVC_CODEC = 'avc1.640033';
+ 
++// The WebCodecs codec string of each KasmVideo codec id on the wire (1 = H.264).
+ export const VIDEO_CODEC_NAMES = {
+-    1: CODECS[CODEC_NAMES.AVC],
+-    2: CODECS[CODEC_NAMES.HEVC],
+-    3: CODECS[CODEC_NAMES.AV1]
+-};
+-
+-let HARDWARE_ACCELERATION = {
+-    [CODEC_NAMES.AVC]: 'prefer-hardware',
+-    [CODEC_NAMES.HEVC]: 'prefer-hardware',
+-    [CODEC_NAMES.AV1]: 'prefer-hardware'
++    1: AVC_CODEC
+ };
+ 
+-const CACHE_CODECS_KEY = 'kasm_video_codecs_v1';
+-
+-const CODEC_TEST_FRAMES = {
+-    AVC: {url: avcUrl, codec: CODECS[CODEC_NAMES.AVC], w: 128, h: 128},
+-    HEVC: {url: hevcUrl, codec: CODECS[CODEC_NAMES.HEVC], w: 128, h: 128},
+-    AV1: {url: av1Url, codec: CODECS[CODEC_NAMES.AV1], w: 128, h: 128},
+-};
++let avcNeedsSoftware = false;
+ 
+-export const VIDEO_CODEC_HW_ACC = {
+-    1: HARDWARE_ACCELERATION[CODEC_NAMES.AVC],
+-    2: HARDWARE_ACCELERATION[CODEC_NAMES.HEVC],
+-    3: HARDWARE_ACCELERATION[CODEC_NAMES.AV1]
++// The hardwareAcceleration of a stream decoder: prefer-software only when the test decode needed it.
++export function videoHardwareAcceleration() {
++    return avcNeedsSoftware ? 'prefer-software' : 'no-preference';
+ }
+ 
+-export const preferredCodecs = [
+-    encodings.pseudoEncodingStreamingModeAVCVAAPI,
+-    encodings.pseudoEncodingStreamingModeAVCSW,
+-    encodings.pseudoEncodingStreamingModeHEVCVAAPI,
+-    encodings.pseudoEncodingStreamingModeHEVCSW
+-];
+-
+ export default class CodecDetector {
+     constructor() {
+-        this._capabilities = null;
++        this._avc = false;
+     }
+ 
++    // Test-decodes an H.264 keyframe on every page load; nothing is cached.
+     async detect() {
+-        const cached = localStorage.getItem(CACHE_CODECS_KEY);
+-        if (cached) {
+-            try {
+-                const { capabilities, hwAcceleration } = JSON.parse(cached);
+-                this._capabilities = capabilities;
+-                Object.assign(HARDWARE_ACCELERATION, hwAcceleration);
+-                return this;
+-            } catch {
+-                localStorage.removeItem(CACHE_CODECS_KEY);
+-            }
+-        }
+-
+-        this._capabilities = {};
+-
+         if (!('VideoDecoder' in window)) {
+             Log.Warn('WebCodecs API not available');
+             return this;
+         }
+ 
+-        for (const [name, {url, codec}] of Object.entries(CODEC_TEST_FRAMES)) {
+-            try {
+-                const response = await fetch(url);
+-                if (!response.ok)
+-                    throw new Error(`HTTP ${response.status}`);
+-
+-                const data = await response.arrayBuffer();
+-
+-                const config = {
+-                    codec: codec,
+-                    codedWidth: 1920,
+-                    codedHeight: 1080,
+-                    optimizeForLatency: true,
+-                    hardwareAcceleration: 'prefer-hardware'
+-                };
+-
+-                let supported = await this._tryDecode(data, config, name);
+-
+-                if (!supported) {
+-                    Log.Warn(`${name}: hardware decode failed, retrying with software`);
+-                    config.hardwareAcceleration = 'prefer-software';
+-                    supported = await this._tryDecode(data, config, name);
+-                    if (supported) {
+-                        HARDWARE_ACCELERATION[name] = config.hardwareAcceleration;
+-                    }
+-                }
+-
+-                this._capabilities[name] = supported;
+-            } catch (error) {
+-                Log.Warn(`${name}: frame fetch failed, falling back to isConfigSupported: ${error}`);
+-                this._capabilities[name] = await this._tryDetect(codec);
++        try {
++            const response = await fetch(avcUrl);
++            if (!response.ok)
++                throw new Error(`HTTP ${response.status}`);
++
++            const data = await response.arrayBuffer();
++            const config = {
++                codec: AVC_CODEC,
++                codedWidth: 1920,
++                codedHeight: 1080,
++                optimizeForLatency: true,
++                hardwareAcceleration: 'prefer-hardware'
++            };
++
++            this._avc = await this._tryDecode(data, config);
++            if (!this._avc) {
++                Log.Warn('AVC: hardware decode failed, retrying with software');
++                config.hardwareAcceleration = 'prefer-software';
++                this._avc = await this._tryDecode(data, config);
++                avcNeedsSoftware = this._avc;
+             }
++        } catch (error) {
++            Log.Warn(`AVC: test decode failed: ${error}`);
++            this._avc = false;
+         }
+ 
+-        localStorage.setItem(CACHE_CODECS_KEY, JSON.stringify({
+-            capabilities: this._capabilities,
+-            hwAcceleration: HARDWARE_ACCELERATION
+-        }));
+-
+-        Log.Debug('Codec capabilities detected and cached:', this._capabilities);
++        Log.Debug('AVC decode: ', this._avc, ' software: ', avcNeedsSoftware);
+         return this;
+     }
+ 
+-    async _tryDetect(config) {
+-        let support = await VideoDecoder.isConfigSupported(config);
+-        return support.supported;
+-    }
+-
+-    async _tryDecode(data, config, name) {
++    async _tryDecode(data, config) {
+         return new Promise((resolve) => {
+             const decoder = new VideoDecoder({
+                 output: frame => {
+@@ -171,7 +71,7 @@ export default class CodecDetector {
+                 error: e => {
+                     if (decoder.state !== 'closed')
+                         decoder.close();
+-                    Log.Warn(`Error decoding ${name} using ${config.hardwareAcceleration}:`, e);
++                    Log.Warn(`Error decoding AVC using ${config.hardwareAcceleration}:`, e);
+                     resolve(false);
+                 },
+             });
+@@ -183,7 +83,7 @@ export default class CodecDetector {
+                 });
+ 
+             } catch (e) {
+-                Log.Warn(`Error decoding ${name} using ${config.hardwareAcceleration}:`, e);
++                Log.Warn(`Error decoding AVC using ${config.hardwareAcceleration}:`, e);
+                 if (decoder.state !== 'closed')
+                     decoder.close();
+                 resolve(false);
+@@ -191,24 +91,8 @@ export default class CodecDetector {
+         });
+     }
+ 
+-    isSupported(codec) {
+-        return this._capabilities[codec];
+-    }
+-
++    // The codec families this browser decodes, as advertised to the server.
+     getSupportedCodecIds() {
+-        return this.getSupportedCodecs().map(codec => CODEC_IDS[codec]);
+-    }
+-
+-    getSupportedCodecs() {
+-        return Object.keys(this._capabilities).filter(codec => this._capabilities[codec]);
+-        // return this.getPreferredCodec();
++        return this._avc ? [encodings.pseudoEncodingStreamingModeAVC] : [];
+     }
+-
+-    getPreferredCodec() {
+-        if (this._capabilities.AVC) return CODEC_NAMES.AVC;
+-        if (this._capabilities.HEVC) return CODEC_NAMES.HEVC;
+-        if (this._capabilities.AV1) return CODEC_NAMES.AV1;
+-
+-        return CODEC_NAMES.AVC; // fallback
+-    }
+-}
+\ No newline at end of file
++}
+diff --git a/core/decoders/kasmvideo.js b/core/decoders/kasmvideo.js
+index b00a0d01..4830a243 100644
+--- a/core/decoders/kasmvideo.js
++++ b/core/decoders/kasmvideo.js
+@@ -11,7 +11,7 @@
+ 
+ import * as Log from '../util/logging.js';
+ import {perfLogger} from '../util/performance-logger.js';
+-import {VIDEO_CODEC_NAMES} from "../codecs";
++import {VIDEO_CODEC_NAMES, videoHardwareAcceleration} from "../codecs";
+ import {encodings} from "../encodings.js";
+ 
+ //avc1.4d002a - main
+@@ -78,7 +78,7 @@ export default class KasmVideoDecoder {
+             displayAspectWidth: screen.width,
+             displayAspectHeight: screen.height,
+             optimizeForLatency: true,
+-            hardwareAcceleration: codecTypeId === encodings.pseudoEncodingStreamingModeAVCNVENC ? 'prefer-software' : 'no-preference',
++            hardwareAcceleration: videoHardwareAcceleration(),
+         };
+ 
+         Log.Debug('Applying decoder config: ', config);
+diff --git a/core/display.js b/core/display.js
+index 93fef11b..6b193fc0 100644
+--- a/core/display.js
++++ b/core/display.js
+@@ -14,6 +14,7 @@ import { isWindows } from './util/browser.js';
+ import { uuidv4 } from './util/strings.js';
+ import UI from '../app/ui.js';
+ import { encodings } from "./encodings.js";
++import { videoHardwareAcceleration } from "./codecs.js";
+ import {Canvas2DRenderer} from "./renderers/Canvas2DRenderer";
+ import {WebGLRenderer} from "./renderers/WebGLRenderer";
+ import { perfLogger } from './util/performance-logger.js';
+@@ -1562,15 +1563,13 @@ export default class Display {
+         }
+     }
+ 
+-    _configureLocalDecoder(codec, width, height, streamMode) {
++    _configureLocalDecoder(codec, width, height) {
+         this._localDecoder.configure({
+             codec,
+             displayAspectWidth: width,
+             displayAspectHeight: height,
+             optimizeForLatency: true,
+-            // Chrome WebCodecs bug with NVENC h264
+-            hardwareAcceleration: streamMode === encodings.pseudoEncodingStreamingModeAVCNVENC
+-                ? 'prefer-software' : 'no-preference',
++            hardwareAcceleration: videoHardwareAcceleration(),
+         });
+     }
+ 
+@@ -1613,7 +1612,7 @@ export default class Display {
+             this._localDecoderW = width;
+             this._localDecoderH = height;
+             this._localDecoderStreamMode = streamMode;
+-            this._configureLocalDecoder(codec, width, height, streamMode);
++            this._configureLocalDecoder(codec, width, height);
+         }
+ 
+         const ts = ++this._localDecoderTs;
+diff --git a/index.html b/index.html
+index ed72bacc..67bba7d8 100644
+--- a/index.html
++++ b/index.html
+@@ -359,15 +359,6 @@
+                                 <li>
+                                     <div class="noVNC_expander">Stream Quality</div>
+                                     <div>
+-                                        <ul>
+-                                            <li>
+-                                                <label for="noVNC_setting_stream_mode">Streaming render mode</label>
+-                                                <select id="noVNC_setting_stream_mode" name="vncStreamMode">
+-                                                    <option value="0" data-name="jpeg-webp">JPEG/WEBP (Images)</option>
+-                                                </select>
+-                                            <li>
+-                                        </ul>
+-                                        <hr />
+                                         <ul id="noVNC_setting_render_mode_image_quality_group">
+                                             <li>
+                                                 <label for="noVNC_setting_video_quality">Preset Modes:</label>
