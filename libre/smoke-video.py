@@ -180,9 +180,10 @@ def step6():
 def step7():
     v, drawer = state["viewer"], state["drawer"]
     drawer.end()
-    switch(v, MODE_H264)
-    # Static screen: wait until no frame arrived for 1 s.
-    check(wait_for(lambda: not v.video or time.monotonic() - v.video[-1][0] > 1.0, 10, 0.1), "screen is static")
+    t_sw = switch(v, MODE_H264)
+    # Static screen: no frame for 1 s after the switch (a frame of the last drawing may still follow it).
+    check(wait_for(lambda: time.monotonic() - max([t_sw] + [f[0] for f in v.video[-1:]]) > 1.0, 10, 0.1),
+          "screen is static")
     n_video = len(v.video)
     check(v.name == PAUSED, f"the gate is closed: paused name ({v.name!r})")
     st, js = smoke_rfb.gate(PORT, AUTH, 2000, 10001)
