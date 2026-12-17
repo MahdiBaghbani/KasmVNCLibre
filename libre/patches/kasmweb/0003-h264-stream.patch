@@ -370,10 +370,10 @@ zpTL2UoVr@Yz|v0!BvjfMZ36+nCeVUDaS^RaY2a$~3JL)%{-w|({OY+je)7trU+SMP
 V|GN6a_rKrb??3+a%Rin!{0EfdJ(d6f
 
 diff --git a/core/codecs.js b/core/codecs.js
-index 5ffe550a..c98f071e 100755
+index 5ffe550a..6dd9e980 100755
 --- a/core/codecs.js
 +++ b/core/codecs.js
-@@ -1,165 +1,88 @@
+@@ -1,167 +1,101 @@
  import * as Log from './util/logging';
  import {encodings} from "./encodings.js";
  import avcUrl from './assets/avc.bin?url';
@@ -476,14 +476,17 @@ index 5ffe550a..c98f071e 100755
      constructor() {
 -        this._capabilities = null;
 +        this._avc = false;
++        this._testDecoder = null;
++        this._timedOut = false;
      }
  
 +    // Test-decodes an H.264 keyframe on every page load; nothing is cached. The test frame
 +    // (assets/avc.bin) is a 64x64 High-profile keyframe (CABAC, 8x8 transform) from the stream's own
-+    // x264 settings:
++    // x264 settings (byte-identical with ffmpeg 8.0.1, x264 core 165):
 +    //   ffmpeg -f lavfi -i testsrc2=size=64x64:rate=24 -frames:v 1 -pix_fmt yuv420p -c:v libx264
 +    //     -preset veryfast -tune zerolatency -profile:v high -crf 28 -g 24 -f h264 avc.bin
 +    // The fetch and both decode attempts together get DETECT_TIMEOUT_MS; anything else means images.
++    // A timeout closes the pending test decoder and starts no further attempt.
      async detect() {
 -        const cached = localStorage.getItem(CACHE_CODECS_KEY);
 -        if (cached) {
@@ -529,8 +532,22 @@ index 5ffe550a..c98f071e 100755
 -                    if (supported) {
 -                        HARDWARE_ACCELERATION[name] = config.hardwareAcceleration;
 -                    }
--                }
--
++        let timer;
++        const timeout = new Promise((resolve) => {
++            timer = setTimeout(() => {
++                Log.Warn(`AVC: test decode did not finish within ${DETECT_TIMEOUT_MS} ms`);
++                this._timedOut = true;
++                try {
++                    this._testDecoder?.close();
++                } catch {
++                    // already closed
+                 }
++                resolve({avc: false, software: false});
++            }, DETECT_TIMEOUT_MS);
++        });
++        const result = await Promise.race([this._detectAvc(), timeout]);
++        clearTimeout(timer);
+ 
 -                this._capabilities[name] = supported;
 -            } catch (error) {
 -                Log.Warn(`${name}: frame fetch failed, falling back to isConfigSupported: ${error}`);
@@ -542,16 +559,7 @@ index 5ffe550a..c98f071e 100755
 -            capabilities: this._capabilities,
 -            hwAcceleration: HARDWARE_ACCELERATION
 -        }));
-+        let timer;
-+        const timeout = new Promise((resolve) => {
-+            timer = setTimeout(() => {
-+                Log.Warn(`AVC: test decode did not finish within ${DETECT_TIMEOUT_MS} ms`);
-+                resolve({avc: false, software: false});
-+            }, DETECT_TIMEOUT_MS);
-+        });
-+        const result = await Promise.race([this._detectAvc(), timeout]);
-+        clearTimeout(timer);
- 
+-
 -        Log.Debug('Codec capabilities detected and cached:', this._capabilities);
 +        this._avc = result.avc;
 +        avcNeedsSoftware = result.software;
@@ -593,10 +601,15 @@ index 5ffe550a..c98f071e 100755
 -    async _tryDecode(data, config, name) {
 +    // Resolves true on a decoded frame; an error, or a flush that ends without a frame, is false.
 +    async _tryDecode(data, config) {
++        if (this._timedOut)
++            return false;
          return new Promise((resolve) => {
-             const decoder = new VideoDecoder({
+-            const decoder = new VideoDecoder({
++            const decoder = this._testDecoder = new VideoDecoder({
                  output: frame => {
-@@ -171,19 +94,20 @@ export default class CodecDetector {
+                     frame.close();
+                     if (decoder.state !== 'closed')
+@@ -171,19 +105,20 @@ export default class CodecDetector {
                  error: e => {
                      if (decoder.state !== 'closed')
                          decoder.close();
@@ -622,7 +635,7 @@ index 5ffe550a..c98f071e 100755
                  if (decoder.state !== 'closed')
                      decoder.close();
                  resolve(false);
-@@ -191,24 +115,8 @@ export default class CodecDetector {
+@@ -191,24 +126,8 @@ export default class CodecDetector {
          });
      }
  
