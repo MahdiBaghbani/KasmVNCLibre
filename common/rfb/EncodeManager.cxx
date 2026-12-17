@@ -360,12 +360,24 @@ void EncodeManager::writeUpdate(const UpdateInfo& ui, const ScreenSet &layout, c
     doUpdate(true, ui.changed, ui.copied, ui.copy_delta, ui.copypassed, layout, pb, renderedCursor, fullRefreshRequested);
 }
 
+bool EncodeManager::streaming() const
+{
+    return video_mode_available && conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
+}
+
 void EncodeManager::writeLosslessRefresh(const Region& req,  const ScreenSet &layout, const PixelBuffer* pb,
                                          const RenderedCursor* renderedCursor,
                                          size_t maxUpdateSize)
 {
-    if (videoDetected || video_mode_available)
+    if (videoDetected || streaming()) {
+        // No lossless pass, but pending pseudo-rects (desktop name, cursor, LED state) still go
+        // out: with nothing changed on screen this is the only update the client gets.
+        if (conn->writer()->needFakeUpdate()) {
+            conn->writer()->writeFramebufferUpdateStart(0);
+            conn->writer()->writeFramebufferUpdateEnd();
+        }
         return;
+    }
 
     doUpdate(false, getLosslessRefresh(req, maxUpdateSize),
              Region(), Point(), std::vector<CopyPassRect>(), layout, pb, renderedCursor);
@@ -441,7 +453,7 @@ void EncodeManager::doUpdate(bool allowLossy, const Region& changed_,
 
     //gettimeofday(&t5, NULL);
 
-    bool video_mode = video_mode_available && conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
+    bool video_mode = streaming();
     if (video_mode) {
         std::string reason;
         video_mode = updateVideo(changed, layout, pb, fullRefreshRequested, reason);

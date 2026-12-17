@@ -108,6 +108,8 @@ namespace rfb {
                   const RenderedCursor* renderedCursor,
                   bool fullRefreshRequested = false);
 
+    // This client receives the video stream (not images).
+    bool streaming() const;
     bool updateVideo(const Region& changed, const ScreenSet &layout, const PixelBuffer* pb, bool forceKeyFrame,
                      std::string &reason);
 
