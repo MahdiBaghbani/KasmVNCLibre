@@ -73,7 +73,6 @@
 #include <algorithm>
 #include <cmath>
 #include <fcntl.h>
-#include <filesystem>
 #include <string_view>
 #include <sys/inotify.h>
 #include <unistd.h>
@@ -90,8 +89,6 @@ LogWriter VNCServerST::connectionsLog("Connections");
 EncCache VNCServerST::encCache;
 
 void SelfBench();
-
-void benchmark(std::string_view, std::string_view);
 
 //
 // -=- VNCServerST Implementation
@@ -260,13 +257,6 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
 
     if (Server::selfBench)
         SelfBench();
-
-    if (Server::benchmark[0]) {
-        const auto *file_name = Server::benchmark.getValueStr();
-        if (!std::filesystem::exists(file_name))
-            throw std::invalid_argument("Benchmarking video file does not exist");
-        benchmark(file_name, Server::benchmarkResults.getValueStr());
-    }
 
     screenshotTimer.start(FIRST_SCREENSHOT_INTERVAL_MS);
 

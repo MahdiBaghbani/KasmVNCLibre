@@ -1,5 +1,4 @@
 set(RFB_SOURCES
-        benchmark/benchmark.cxx
         Blacklist.cxx
         Congestion.cxx
         CConnection.cxx
@@ -70,7 +69,6 @@ set(RFB_SOURCES
         xxhash.c
         ffmpeg.cxx
         encoders/SoftwareEncoder.cxx
-        benchmark/FfmpegFrameFeeder.cpp
         encoders/ScreenEncoderManager.cxx
         encoders/FFMPEGHWEncoder.cxx
         encoders/ScreenEncoderManager.cxx

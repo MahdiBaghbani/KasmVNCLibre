@@ -55,24 +55,10 @@ FFmpeg::FFmpeg() {
         return DlHandlerGuard{handle};
     };
 
-    // libavformat
     try {
-        libavformat = load_lib("libavformat.so");
-        auto handle = libavformat.get();
-
-        avformat_open_input_f = D_LOOKUP_SYM(handle, avformat_open_input);
-        avformat_find_stream_info_f = D_LOOKUP_SYM(handle, avformat_find_stream_info);
-        avcodec_find_decoder_f = D_LOOKUP_SYM(handle, avcodec_find_decoder);
-        avcodec_parameters_to_context_f = D_LOOKUP_SYM(handle, avcodec_parameters_to_context);
-        av_read_frame_f = D_LOOKUP_SYM(handle, av_read_frame);
-        av_seek_frame_f = D_LOOKUP_SYM(handle, av_seek_frame);
-        avformat_close_input_f = D_LOOKUP_SYM(handle, avformat_close_input);
-
-        vlog.debug("libavformat.so loaded");
-
         // libavutil
         libavutil = load_lib("libavutil.so");
-        handle = libavutil.get();
+        auto handle = libavutil.get();
 
         av_frame_free_f = D_LOOKUP_SYM(handle, av_frame_free);
         av_frame_alloc_f = D_LOOKUP_SYM(handle, av_frame_alloc);
@@ -94,15 +80,6 @@ FFmpeg::FFmpeg() {
 
         vlog.debug("libavutil.so loaded");
 
-        // libswscale
-        libswscale = load_lib("libswscale.so");
-        handle = libswscale.get();
-
-        sws_freeContext_f = D_LOOKUP_SYM(handle, sws_freeContext);
-        sws_getContext_f = D_LOOKUP_SYM(handle, sws_getContext);
-        sws_scale_f = D_LOOKUP_SYM(handle, sws_scale);
-        vlog.debug("libswscale.so loaded");
-
         // libavcodec
         libavcodec = load_lib("libavcodec.so");
         handle = libavcodec.get();
@@ -115,8 +92,6 @@ FFmpeg::FFmpeg() {
         avcodec_find_encoder_by_name_f = D_LOOKUP_SYM(handle, avcodec_find_encoder_by_name);
         avcodec_alloc_context3_f = D_LOOKUP_SYM(handle, avcodec_alloc_context3);
         avcodec_send_frame_f = D_LOOKUP_SYM(handle, avcodec_send_frame);
-        avcodec_send_packet_f = D_LOOKUP_SYM(handle, avcodec_send_packet);
-        avcodec_receive_frame_f = D_LOOKUP_SYM(handle, avcodec_receive_frame);
         avcodec_receive_packet_f = D_LOOKUP_SYM(handle, avcodec_receive_packet);
         av_packet_unref_f = D_LOOKUP_SYM(handle, av_packet_unref);
         avcodec_flush_buffers_f = D_LOOKUP_SYM(handle, avcodec_flush_buffers);

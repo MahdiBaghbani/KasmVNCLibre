@@ -24,8 +24,6 @@
 
 extern "C" {
 #include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
-#include <libswscale/swscale.h>
 }
 
 #define STR_HELPER(x) #x
@@ -39,9 +37,6 @@ extern "C" {
             throw std::runtime_error("Failed to load symbol "s + sym_name);                                            \
         return sym;                                                                                                    \
     }(handle, STR(name))
-
-
-// using SwsContextGuard = std::unique_ptr<SwsContext, SwsContextDeleter>;
 
 class FFmpeg final {
     struct AVFrameDeleter {
@@ -62,18 +57,6 @@ class FFmpeg final {
         }
     };
 
-    struct AVFormatContextDeleter {
-        void operator()(AVFormatContext *ctx) const {
-            avformat_close_input(&ctx);
-        }
-    };
-
-    struct SwsContextDeleter {
-        void operator()(SwsContext *ctx) const {
-            sws_freeContext(ctx);
-        }
-    };
-
     struct AVBufferRefDeleter {
         void operator()(AVBufferRef *buf) const {
             av_buffer_unref(&buf);
@@ -81,14 +64,6 @@ class FFmpeg final {
     };
 
 #define DEFINE_GUARD(name, type) using name##Guard = std::unique_ptr<type, type##Deleter>;
-
-    // libavformat
-    using avformat_close_input_func = void (*)(AVFormatContext **);
-    using avformat_open_input_func = int (*)(AVFormatContext **ps, const char *url, const AVInputFormat *fmt,
-                                             AVDictionary **options);
-    using avformat_find_stream_info_func = int (*)(AVFormatContext *ic, AVDictionary **options);
-    using av_read_frame_func = int (*)(AVFormatContext *s, AVPacket *pkt);
-    using av_seek_frame_func = int (*)(AVFormatContext *s, int stream_index, int64_t timestamp, int flags);
 
     // libavutil
     using av_frame_free_func = void (*)(AVFrame **);
@@ -110,15 +85,6 @@ class FFmpeg final {
     using av_log_set_level_func = void (*)(int level);
     using av_log_set_callback_func = void (*)(void (*callback)(void *, int, const char *, va_list));
 
-    // libswscale
-    using sws_freeContext_func = void (*)(SwsContext *);
-    using sws_getContext_func = SwsContext *(*) (int srcW, int srcH, AVPixelFormat srcFormat, int dstW, int dstH,
-                                                 AVPixelFormat dstFormat, int flags, SwsFilter *srcFilter,
-                                                 SwsFilter *dstFilter, const double *param);
-
-    using sws_scale_func = int (*)(SwsContext *c, const uint8_t *const srcSlice[], const int srcStride[], int srcSliceY,
-                                   int srcSliceH, uint8_t *const dst[], const int dstStride[]);
-
     // libavcodec
     using avcodec_version_func = const unsigned (*) ();
     using avcodec_configuration_func = const char *(*) ();
@@ -126,15 +92,11 @@ class FFmpeg final {
     using av_packet_free_func = void (*)(AVPacket **);
     using avcodec_find_encoder_func = const AVCodec *(*) (AVCodecID id);
     using avcodec_find_encoder_by_name_func = const AVCodec *(*) (const char *name);
-    using avcodec_find_decoder_func = const AVCodec *(*) (AVCodecID id);
     using avcodec_alloc_context3_func = AVCodecContext *(*) (const AVCodec *codec);
-    using avcodec_parameters_to_context_func = int (*)(AVCodecContext *codec, const AVCodecParameters *par);
     using avcodec_open2_func = int (*)(AVCodecContext *avctx, const AVCodec *codec, AVDictionary **options);
     using av_packet_alloc_func = AVPacket *(*) ();
     using avcodec_send_frame_func = int (*)(AVCodecContext *avctx, const AVFrame *frame);
-    using avcodec_send_packet_func = int (*)(AVCodecContext *avctx, const AVPacket *avpkt);
     using avcodec_receive_packet_func = int (*)(AVCodecContext *avctx, AVPacket *avpkt);
-    using avcodec_receive_frame_func = int (*)(AVCodecContext *avctx, AVFrame *frame);
     using av_packet_unref_func = void (*)(AVPacket *pkt);
     using avcodec_flush_buffers_func = void (*)(AVCodecContext *avctx);
     using av_codec_is_encoder_func = int (*)(const AVCodec *codec);
@@ -150,13 +112,6 @@ class FFmpeg final {
     };
 
     using DlHandlerGuard = std::unique_ptr<void, DlHandler>;
-
-    // libavformat
-    static inline avformat_close_input_func avformat_close_input_f{};
-    avformat_open_input_func avformat_open_input_f{};
-    avformat_find_stream_info_func avformat_find_stream_info_f{};
-    av_read_frame_func av_read_frame_f{};
-    av_seek_frame_func av_seek_frame_f{};
 
     // libavutil
     static inline av_frame_free_func av_frame_free_f{};
@@ -177,11 +132,6 @@ class FFmpeg final {
     av_log_set_level_func av_log_set_level_f{};
     av_log_set_callback_func av_log_set_callback_f{};
 
-    // libswscale
-    static inline sws_freeContext_func sws_freeContext_f{};
-    sws_getContext_func sws_getContext_f{};
-    sws_scale_func sws_scale_f{};
-
     // libavcodec
     static inline avcodec_version_func avcodec_version_f{};
     static inline avcodec_configuration_func avcodec_configuration_f{};
@@ -189,14 +139,10 @@ class FFmpeg final {
     static inline av_packet_free_func av_packet_free_f{};
     avcodec_find_encoder_func avcodec_find_encoder_f{};
     avcodec_find_encoder_by_name_func avcodec_find_encoder_by_name_f{};
-    avcodec_find_decoder_func avcodec_find_decoder_f{};
     avcodec_alloc_context3_func avcodec_alloc_context3_f{};
-    avcodec_parameters_to_context_func avcodec_parameters_to_context_f{};
     avcodec_open2_func avcodec_open2_f{};
     av_packet_alloc_func av_packet_alloc_f{};
     avcodec_send_frame_func avcodec_send_frame_f{};
-    avcodec_send_packet_func avcodec_send_packet_f{};
-    avcodec_receive_frame_func avcodec_receive_frame_f{};
     avcodec_receive_packet_func avcodec_receive_packet_f{};
     av_packet_unref_func av_packet_unref_f{};
     avcodec_flush_buffers_func avcodec_flush_buffers_f{};
@@ -205,9 +151,7 @@ class FFmpeg final {
     // libavfilter
     // avfilter_graph_parse_ptr_func avfilter_graph_parse_ptr_f{};
 
-    DlHandlerGuard libavformat{};
     DlHandlerGuard libavutil{};
-    DlHandlerGuard libswscale{};
     DlHandlerGuard libavcodec{};
     DlHandlerGuard libavfilter{};
 
@@ -226,27 +170,6 @@ public:
 
     [[nodiscard]] bool is_available() const {
         return available;
-    }
-
-    static void avformat_close_input(AVFormatContext **s) {
-        avformat_close_input_f(s);
-    }
-
-    [[nodiscard]] int avformat_open_input(AVFormatContext **ps, const char *url, const AVInputFormat *fmt,
-                                          AVDictionary **options) const {
-        return avformat_open_input_f(ps, url, fmt, options);
-    }
-
-    [[nodiscard]] int avformat_find_stream_info(AVFormatContext *ic, AVDictionary **options) const {
-        return avformat_find_stream_info_f(ic, options);
-    }
-
-    [[nodiscard]] int av_read_frame(AVFormatContext *s, AVPacket *pkt) const {
-        return av_read_frame_f(s, pkt);
-    }
-
-    [[nodiscard]] int av_seek_frame(AVFormatContext *s, int stream_index, int64_t timestamp, int flags) const {
-        return av_seek_frame_f(s, stream_index, timestamp, flags);
     }
 
     // libavutil
@@ -307,33 +230,9 @@ public:
         return av_hwframe_transfer_data_f(dst, src, flags);
     }
 
-    // libswscale
-    static void sws_freeContext(SwsContext *sws_context) {
-        sws_freeContext_f(sws_context);
-    }
-
-    [[nodiscard]] SwsContext *sws_getContext(int srcW, int srcH, AVPixelFormat srcFormat, int dstW, int dstH,
-                                             AVPixelFormat dstFormat, int flags, SwsFilter *srcFilter,
-                                             SwsFilter *dstFilter, const double *param) const {
-        return sws_getContext_f(srcW, srcH, srcFormat, dstW, dstH, dstFormat, flags, srcFilter, dstFilter, param);
-    }
-
-    [[nodiscard]] int sws_scale(SwsContext *c, const uint8_t *const src_slice[], const int src_stride[],
-                                int src_slice_y, int src_slice_h, uint8_t *const dst[], const int dst_stride[]) const {
-        return sws_scale_f(c, src_slice, src_stride, src_slice_y, src_slice_h, dst, dst_stride);
-    };
-
     // libavcodec
     [[nodiscard]] const AVCodec *avcodec_find_encoder(AVCodecID id) const {
         return avcodec_find_encoder_f(id);
-    }
-
-    [[nodiscard]] const AVCodec *avcodec_find_decoder(AVCodecID id) const {
-        return avcodec_find_decoder_f(id);
-    }
-
-    [[nodiscard]] int avcodec_parameters_to_context(AVCodecContext *codec, const AVCodecParameters *par) const {
-        return avcodec_parameters_to_context_f(codec, par);
     }
 
     static void avcodec_free_context(AVCodecContext **avctx) {
@@ -364,14 +263,6 @@ public:
         return avcodec_send_frame_f(avctx, frame);
     }
 
-    [[nodiscard]] int avcodec_send_packet(AVCodecContext *avctx, const AVPacket *avpkt) const {
-        return avcodec_send_packet_f(avctx, avpkt);
-    }
-
-    [[nodiscard]] int avcodec_receive_frame(AVCodecContext *avctx, AVFrame *frame) const {
-        return avcodec_receive_frame_f(avctx, frame);
-    }
-
     [[nodiscard]] int avcodec_receive_packet(AVCodecContext *avctx, AVPacket *avpkt) const {
         return avcodec_receive_packet_f(avctx, avpkt);
     }
@@ -391,8 +282,6 @@ public:
     DEFINE_GUARD(Frame, AVFrame)
     DEFINE_GUARD(Packet, AVPacket)
     DEFINE_GUARD(Context, AVCodecContext)
-    DEFINE_GUARD(FormatCtx, AVFormatContext)
-    DEFINE_GUARD(SwsContext, SwsContext)
     DEFINE_GUARD(Buffer, AVBufferRef);
 
     [[nodiscard]] std::string get_error_description(int err) const {

@@ -258,7 +258,7 @@ include_directories(${CMAKE_BINARY_DIR})
 include(cmake/StaticBuild.cmake)
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED libavcodec libavformat libavutil libswscale libva)
+pkg_check_modules(FFMPEG REQUIRED libavcodec libavutil libva)
 
 add_subdirectory(third_party)
 add_subdirectory(common)

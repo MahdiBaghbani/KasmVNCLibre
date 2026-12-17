@@ -302,7 +302,6 @@ spec_test:
     reports:
       junit:
         - SelfBench.xml
-        - Benchmark.xml
   script:
     - builder/test-vncserver
 
