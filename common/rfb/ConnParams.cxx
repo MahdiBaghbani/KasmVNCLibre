@@ -163,6 +163,7 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
 
   const bool canChangeSettings = !shandler || shandler->canChangeKasmSettings();
   const bool can_apply = !rfb::Server::ignoreClientSettingsKasm && canChangeSettings;
+  auto stream_mode = encoder_config;
 
   for (int i = nEncodings-1; i >= 0; i--) {
     switch (encodings[i]) {
@@ -365,7 +366,7 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
     }
 
     if (encodings[i] >= pseudoEncodingStreamingVideoQualityLevel0 && encodings[i] <= pseudoEncodingStreamingVideoQualityLevel63) {
-        const auto &config = EncoderConfiguration::get_configuration(encoder_config.encoder);
+        const auto &config = EncoderConfiguration::get_configuration(stream_mode.encoder);
         const auto value = config.quality.max - encodings[i] + pseudoEncodingStreamingVideoQualityLevel0;
         if (can_apply)
             Server::videoQualityCRFCQP.setParam(value);
@@ -380,18 +381,22 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
         auto iter = std::find_if(available_encoders.begin(),
             available_encoders.end(),
             [encoder](const KasmVideoEncoders::EncoderConfig &config) { return config.encoder == encoder; });
-        const auto chosen = iter != available_encoders.end() ? *iter
-                                                             : KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
-        if (chosen.encoder != encoder_config.encoder)
-            vlog.info("KasmVNCLibre: client stream mode %s",
-                chosen.encoder == KasmVideoEncoders::Encoder::unavailable ? "image" : KasmVideoEncoders::to_string(chosen.encoder));
-        encoder_config = chosen;
+        stream_mode = iter != available_encoders.end() ? *iter
+                                                       : KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
         clientparlog("Encoder", encodings[i], true);
     }
 
     if (encodings[i] > 0)
       encodings_.insert(encodings[i]);
   }
+
+  // KasmVNCLibre: video rects need LastRect framing; a viewer without it gets images.
+  if (!supportsLastRect)
+    stream_mode = KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
+  if (stream_mode.encoder != encoder_config.encoder)
+    vlog.info("KasmVNCLibre: client stream mode %s",
+              stream_mode.encoder == KasmVideoEncoders::Encoder::unavailable ? "image" : KasmVideoEncoders::to_string(stream_mode.encoder));
+  encoder_config = stream_mode;
 
   // QOI-specific overrides
   if (supportsQOI)

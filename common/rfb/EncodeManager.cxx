@@ -362,9 +362,7 @@ void EncodeManager::writeUpdate(const UpdateInfo& ui, const ScreenSet &layout, c
 
 bool EncodeManager::streaming() const
 {
-    // Video rects need LastRect framing; a viewer without it gets images.
-    return video_mode_available && conn->cp.supportsLastRect &&
-           conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
+    return video_mode_available && conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
 }
 
 void EncodeManager::writeLosslessRefresh(const Region& req,  const ScreenSet &layout, const PixelBuffer* pb,

@@ -198,17 +198,30 @@ def step7():
 
 
 def step8():
-    # Video rects need LastRect framing: a viewer without it that asks for -1027 gets images.
-    v = smoke_rfb.Viewer(PORT, AUTH, encodings=[e for e in encs(MODE_H264) if e != smoke_rfb.ENC_LAST_RECT],
-                         full=True)
+    # Video rects need LastRect framing: a viewer without it that asks for -1027 gets images, and the
+    # log says so.
+    no_last_rect = [e for e in encs(MODE_H264) if e != smoke_rfb.ENC_LAST_RECT]
+    h264 = log_count("client stream mode libx264")
+    v = smoke_rfb.Viewer(PORT, AUTH, encodings=no_last_rect, full=True)
     v.start_reader()
     drawer = Drawer(":1")
     drawer.start()
     time.sleep(2)
-    drawer.end()
-    time.sleep(0.5)
     check(not v.video, f"no LastRect, -1027: no video frame ({len(v.video)})")
     check(len(v.images) > 0, f"no LastRect, -1027: image rects arrive ({len(v.images)})")
+    check(log_count("client stream mode libx264") == h264, "no LastRect, -1027: no log line client stream mode libx264")
+    t1 = switch(v, MODE_H264)
+    check(wait_for(lambda: any(f[0] > t1 for f in v.video), 2), "LastRect added: H.264 frames")
+    check(log_count("client stream mode libx264") == h264 + 1, "LastRect added: log client stream mode libx264")
+    image = log_count("client stream mode image")
+    v.set_encodings(no_last_rect)
+    t2 = time.monotonic()
+    time.sleep(1)
+    check(not video_after(v, t2), "LastRect dropped, -1027: no H.264 frame within 1 s")
+    check(any(t > t2 for t, *_ in v.images), "LastRect dropped, -1027: image rects arrive")
+    check(log_count("client stream mode image") == image + 1, "LastRect dropped, -1027: log client stream mode image")
+    drawer.end()
+    time.sleep(0.5)
     check(v.reader_error is None, f"no LastRect, -1027: the viewer stays connected and in sync ({v.reader_error!r})")
     v.close()
 
