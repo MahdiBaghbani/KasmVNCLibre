@@ -3,6 +3,7 @@
 
 Expects Xvnc on DISPLAY :1 started with -tst -desktop smoke, websocketPort PORT, a kasmpasswd
 owner USER/PASS, a write-only (not owner) user VIEWER/VIEWERPASS and its log in /tmp/xvnc.log.
+Steps 10-11 start a second Xvnc :2 (XTEST argument, then blacklist expiry on its owner API).
 Usage: smoke-input.py PORT USER PASS VIEWER VIEWERPASS
 """
 import os, shlex, subprocess, sys, time
@@ -223,6 +224,38 @@ for _ in range(60):
 check(d2 is not None, "second Xvnc started with +extension XTEST")
 check(d2.query_extension("XTEST") is None, "+extension XTEST on the command line: XTEST still absent")
 d2.close()
+
+# 11. Blacklist: a block ends BlacklistTimeout after it starts, even while the client keeps retrying.
+# On the second Xvnc, whose blacklist has no earlier failures from 127.0.0.1.
+PORT2, BL_TIMEOUT = 6902, 10  # BlacklistTimeout default
+
+
+def api2_up():
+    try:
+        return smoke_rfb.gate(PORT2, AUTH)[0] == 200
+    except OSError:
+        return False
+
+
+check(wait_for(api2_up, 60, 0.5), "second Xvnc owner API answers")
+bad = smoke_rfb.basic(USER, PASS + "x")
+for _ in range(5):
+    smoke_rfb.gate(PORT2, bad)
+t_bad5 = time.monotonic()
+check(smoke_rfb.gate(PORT2, AUTH)[0] == 401, "after 5 bad passwords from loopback the right one is refused")
+st = 401
+while st != 200 and time.monotonic() - t_bad5 < BL_TIMEOUT + 3:
+    time.sleep(0.4)
+    st = smoke_rfb.gate(PORT2, AUTH)[0]
+t_free = time.monotonic() - t_bad5
+check(st == 200, f"polling every 0.4 s with the right password: accepted within {BL_TIMEOUT + 3} s of the "
+      f"5th bad one ({'accepted' if st == 200 else 'still refused'} after {t_free:.1f} s)")
+check(t_free >= BL_TIMEOUT - 1, f"the block lasted about BlacklistTimeout ({t_free:.1f} s)")
+check(smoke_rfb.gate(PORT2, AUTH, 2000, 1)[1]["open"] is True, "after the block the gate opens again")
+check(smoke_rfb.gate(PORT2, AUTH, 0, 2)[1]["open"] is False, "and closes again")
+for _ in range(4):
+    smoke_rfb.gate(PORT2, bad)
+check(smoke_rfb.gate(PORT2, AUTH)[0] == 200, "the failure count restarted: 4 more bad passwords do not block")
 x2.terminate()
 x2.wait(timeout=10)
 print("input smoke OK", flush=True)
