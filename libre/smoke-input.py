@@ -6,12 +6,12 @@ owner USER/PASS, a write-only (not owner) user VIEWER/VIEWERPASS and its log in 
 Steps 10-11 start a second Xvnc :2 (XTEST argument, then blacklist expiry on its owner API).
 Usage: smoke-input.py PORT USER PASS VIEWER VIEWERPASS
 """
-import os, shlex, subprocess, sys, time
+import os, subprocess, sys, time
 
 from Xlib import X, XK, display
 
 import smoke_rfb
-from smoke_rfb import check
+from smoke_rfb import check, xvnc_cmd
 
 PORT, USER, PASS, VUSER, VPASS = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 AUTH = smoke_rfb.basic(USER, PASS)
@@ -182,15 +182,6 @@ d.close()
 
 # 10. Nothing outside root-owned config re-enables XTEST or adds an owner
 INJECT = "x' +extension XTEST -KasmPasswordFile /tmp/evil 'y"
-
-
-def xvnc_cmd(*extra):
-    """The Xvnc argv that vncserver would run (dry run), split like the shell splits it."""
-    r = subprocess.run(["vncserver", ":2", "-dry-run", "-test-output-topic", "xvnc-cmd", "-noxstartup",
-                        *extra], capture_output=True, text=True, timeout=120, cwd="/root")
-    line = [ln for ln in r.stdout.splitlines() if "Xvnc :2" in ln]
-    check(len(line) == 1, f"vncserver dry run prints the Xvnc command (rc {r.returncode}: {r.stderr[-300:]!r})")
-    return shlex.split(line[0].split(" >> ")[0])
 
 
 os.makedirs("/root/.vnc", exist_ok=True)
