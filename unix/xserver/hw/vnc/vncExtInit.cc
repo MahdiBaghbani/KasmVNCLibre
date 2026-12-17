@@ -42,6 +42,7 @@
 #include <network/UnixSocket.h>
 
 #include <rfb/encoders/EncoderProbe.h>
+#include <rfb/encoders/SoftwareEncoder.h>
 #include "RandrGlue.h"
 #include "XorgGlue.h"
 #include "XserverDesktop.h"
@@ -73,6 +74,68 @@ int vncFbstride[MAXSCREENS];
 int vncInetdSock = -1;
 
 static std::vector<dlp_mimetype_t> dlp_mimetypes;
+
+// KasmVNCLibre: with a video codec configured, the H.264 encoder must open with exactly the
+// configuration a viewer's stream uses and encode frames at once; otherwise Xvnc does not start.
+// Returns the reason it failed, empty on success.
+static std::string videoEncoderSelfTest(const video_encoders::EncoderProbe &probe)
+{
+  auto &ffmpeg = FFmpeg::get();
+  if (!ffmpeg.is_available())
+    return ffmpeg.get_load_error();
+
+  const auto best = probe.get_best_encoder().encoder;
+  if (best != KasmVideoEncoders::Encoder::h264_software)
+    return std::string("the best encoder is ") + KasmVideoEncoders::to_string(best) + ", not libx264";
+
+  const AVCodec *codec = ffmpeg.avcodec_find_encoder_by_name("libx264");
+  if (!codec)
+    return "libavcodec has no libx264 encoder";
+
+  FFmpeg::ContextGuard ctx{ffmpeg.avcodec_alloc_context3(codec)};
+  FFmpeg::FrameGuard frame{ffmpeg.av_frame_alloc()};
+  FFmpeg::PacketGuard pkt{ffmpeg.av_packet_alloc()};
+  if (!ctx || !frame || !pkt)
+    return "out of memory";
+
+  const VideoEncoderParams params{256, 256,
+                                  static_cast<uint8_t>(Server::frameRate),
+                                  static_cast<uint8_t>(Server::groupOfPicture),
+                                  static_cast<uint8_t>(Server::videoQualityCRFCQP)};
+  std::string err;
+  if (!SoftwareEncoder::configure(ffmpeg, ctx.get(), best, params, err))
+    return err;
+
+  if (int e = ffmpeg.avcodec_open2(ctx.get(), codec, nullptr); e < 0)
+    return "cannot open libx264: " + ffmpeg.get_error_description(e);
+
+  frame->format = ctx->pix_fmt;
+  frame->width = params.width;
+  frame->height = params.height;
+  if (ffmpeg.av_frame_get_buffer(frame.get(), 0) < 0)
+    return "cannot allocate a frame";
+
+  for (int i = 0; i < 3; i++) {
+    for (int plane = 0; plane < 3; plane++) {
+      const int rows = plane ? params.height / 2 : params.height;
+      memset(frame->data[plane], (i * 40 + plane * 60) & 0xff, (size_t) frame->linesize[plane] * rows);
+    }
+    frame->pts = i;
+    if (int e = ffmpeg.avcodec_send_frame(ctx.get(), frame.get()); e < 0)
+      return "cannot send a frame: " + ffmpeg.get_error_description(e);
+    if (int e = ffmpeg.avcodec_receive_packet(ctx.get(), pkt.get()); e < 0)
+      return "no packet for frame " + std::to_string(i) + ": " + ffmpeg.get_error_description(e);
+    ffmpeg.av_packet_unref(pkt.get());
+  }
+
+  const unsigned version = ffmpeg.avcodec_version();
+  vlog.status("KasmVNCLibre: video encoder ready: libx264, libavcodec %u.%u.%u, preset %s, tune zerolatency, "
+              "threads %d, crf %d, gop %d, fps %d",
+              AV_VERSION_MAJOR(version), AV_VERSION_MINOR(version), AV_VERSION_MICRO(version),
+              (const char *) Server::videoPreset, (int) Server::videoThreads, params.quality,
+              params.group_of_picture, params.frame_rate);
+  return {};
+}
 
 struct CaseInsensitiveCompare {
   bool operator() (const std::string &a, const std::string &b) const {
@@ -322,6 +385,14 @@ void vncExtensionInit(void)
 
         const char *dri_node = Server::driNode;
         const auto &probe = video_encoders::EncoderProbe::get(FFmpeg::get(), parsed_codecs, dri_node && strlen(dri_node) > 0 ? dri_node : nullptr);
+
+        if (scr == 0 && codec_cli_arg[0]) {
+          const std::string err = videoEncoderSelfTest(probe);
+          if (!err.empty()) {
+            vlog.error("KasmVNCLibre: video encoder unavailable: %s", err.c_str());
+            vncFatalError("KasmVNCLibre: video encoder unavailable: %s\n", err.c_str());
+          }
+        }
 
         vncSetGlueContext(scr);
         desktop[scr] = new XserverDesktop(scr,

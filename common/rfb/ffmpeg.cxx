@@ -17,47 +17,28 @@
  */
 
 #include "ffmpeg.h"
-#include <array>
-#include <filesystem>
+#include <stdexcept>
 #include "LogWriter.h"
 
 static rfb::LogWriter vlog("ffmpeg");
 
 FFmpeg::FFmpeg() {
-
-    static constexpr std::array<std::string_view, 2> paths = {"/usr/lib/", "/usr/lib64"};
-
-    namespace fs = std::filesystem;
     using namespace std::string_literals;
 
-    auto load_lib = [](auto *lib) {
-        void *handle{};
-        for (const auto &dir: paths) {
-            if (!fs::exists(dir) || !fs::is_directory(dir))
-                continue;
-
-            for (const auto &entry: fs::recursive_directory_iterator(dir)) {
-                if (!entry.is_regular_file())
-                    continue;
-
-                const std::string filename = entry.path().filename().string();
-                if (filename.find(lib) != std::string::npos) {
-                    handle = dlopen(filename.c_str(), RTLD_LAZY);
-
-                    break;
-                }
-            }
+    // The exact sonames of the headers this was built against: a library of another ABI never loads.
+    auto load_lib = [](const char *soname) {
+        void *handle = dlopen(soname, RTLD_NOW);
+        if (!handle) {
+            const char *err = dlerror();
+            throw std::runtime_error("Could not open "s + soname + ": " + (err ? err : "unknown error"));
         }
-
-        if (!handle)
-            throw std::runtime_error("Could not open "s + lib);
 
         return DlHandlerGuard{handle};
     };
 
     try {
         // libavutil
-        libavutil = load_lib("libavutil.so");
+        libavutil = load_lib("libavutil.so." AV_STRINGIFY(LIBAVUTIL_VERSION_MAJOR));
         auto handle = libavutil.get();
 
         av_frame_free_f = D_LOOKUP_SYM(handle, av_frame_free);
@@ -81,7 +62,7 @@ FFmpeg::FFmpeg() {
         vlog.debug("libavutil.so loaded");
 
         // libavcodec
-        libavcodec = load_lib("libavcodec.so");
+        libavcodec = load_lib("libavcodec.so." AV_STRINGIFY(LIBAVCODEC_VERSION_MAJOR));
         handle = libavcodec.get();
 
         avcodec_version_f = D_LOOKUP_SYM(handle, avcodec_version);
@@ -111,6 +92,7 @@ FFmpeg::FFmpeg() {
 
         available = true;
     } catch (std::exception &e) {
+        load_error = e.what();
         vlog.error("%s", e.what());
 
         return;
@@ -123,5 +105,8 @@ void FFmpeg::av_log_callback(void *ptr, int level, const char *fmt, va_list vl) 
 
     char buffer[1024];
     vsnprintf(buffer, sizeof(buffer), fmt, vl);
-    vlog.debug("[FFmpeg Debug] %s", buffer);
+    if (level <= AV_LOG_ERROR)
+        vlog.error("[FFmpeg] %s", buffer);
+    else
+        vlog.debug("[FFmpeg Debug] %s", buffer);
 }

@@ -101,10 +101,6 @@ class FFmpeg final {
     using avcodec_flush_buffers_func = void (*)(AVCodecContext *avctx);
     using av_codec_is_encoder_func = int (*)(const AVCodec *codec);
 
-    // libavfilter
-    /*using avfilter_graph_parse_ptr_func = int (*)(AVFilterGraph *graph, const char *filters, AVFilterInOut **inputs,
-        AVFilterInOut **outputs, void *log_ctx);*/
-
     struct DlHandler {
         void operator()(void *handle) const {
             dlclose(handle);
@@ -148,12 +144,8 @@ class FFmpeg final {
     avcodec_flush_buffers_func avcodec_flush_buffers_f{};
     av_codec_is_encoder_func av_codec_is_encoder_f{};
 
-    // libavfilter
-    // avfilter_graph_parse_ptr_func avfilter_graph_parse_ptr_f{};
-
     DlHandlerGuard libavutil{};
     DlHandlerGuard libavcodec{};
-    DlHandlerGuard libavfilter{};
 
     FFmpeg();
     ~FFmpeg() = default;
@@ -161,6 +153,7 @@ class FFmpeg final {
     static void av_log_callback(void *ptr, int level, const char *fmt, va_list vl);
 
     bool available{};
+    std::string load_error;
 
 public:
     [[nodiscard]] static FFmpeg &get() {
@@ -170,6 +163,15 @@ public:
 
     [[nodiscard]] bool is_available() const {
         return available;
+    }
+
+    // Why libavcodec or libavutil did not load (empty when available).
+    [[nodiscard]] const std::string &get_load_error() const {
+        return load_error;
+    }
+
+    [[nodiscard]] unsigned avcodec_version() const {
+        return avcodec_version_f();
     }
 
     // libavutil
