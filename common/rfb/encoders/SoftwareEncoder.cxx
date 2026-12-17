@@ -86,7 +86,7 @@ namespace rfb {
         if (current_params != params) {
             bpp = pb->getPF().bpp >> 3;
             if (!init(width, height, params)) {
-                vlog.error("Failed to initialize encoder");
+                vlog.error("Failed to initialize encoder: %s", error.c_str());
                 return false;
             }
 
@@ -110,14 +110,14 @@ namespace rfb {
             dst_width,
             dst_height);
         if (err != 0) {
-            vlog.error("libyuv::ARGBToI420 failed with code: %d", err);
+            error = fmt::format("libyuv::ARGBToI420 failed with code {}", err);
             return false;
         }
 
         frame->pts = pts++;
 
-        if (ffmpeg.avcodec_send_frame(ctx_guard.get(), frame) < 0) {
-            vlog.error("Error sending frame to codec (%s). Error code: %d", ffmpeg.get_error_description(err).c_str(), err);
+        if (err = ffmpeg.avcodec_send_frame(ctx_guard.get(), frame); err < 0) {
+            error = "cannot send the frame: " + ffmpeg.get_error_description(err);
             return false;
         }
 
@@ -130,9 +130,16 @@ namespace rfb {
             err = ffmpeg.avcodec_receive_packet(ctx_guard.get(), pkt);
         }
 
+        // Nothing is written for a failed frame: the caller sends this update as images.
         if (err < 0) {
-            vlog.error("Error receiving packet from codec");
-            writeSkipRect();
+            error = "cannot receive a packet: " + ffmpeg.get_error_description(err);
+            return false;
+        }
+
+        // The KasmVideo rect length is a 22-bit compact value.
+        if (pkt->size > 0x3FFFFF) {
+            error = fmt::format("frame over 4 MiB ({} bytes)", pkt->size);
+            ffmpeg.av_packet_unref(pkt);
             return false;
         }
 
@@ -159,10 +166,45 @@ namespace rfb {
 
     void SoftwareEncoder::writeSolidRect(int width, int height, const PixelFormat &pf, const rdr::U8 *colour) {}
 
-    void SoftwareEncoder::writeSkipRect() {
-        auto *os = conn->getOutStream(conn->cp.supportsUdp);
-        os->writeU8(layout.id);
-        os->writeU8(kasmVideoSkip);
+    bool SoftwareEncoder::configure(const FFmpeg &ffmpeg, AVCodecContext *ctx, KasmVideoEncoders::Encoder encoder,
+        const VideoEncoderParams &params, std::string &err) {
+        ctx->time_base = {1, params.frame_rate};
+        ctx->framerate = {params.frame_rate, 1};
+        ctx->gop_size = params.group_of_picture; // interval between I-frames
+        ctx->width = params.width;
+        ctx->height = params.height;
+        ctx->coded_width = params.width;
+        ctx->coded_height = params.height;
+        ctx->pix_fmt = AV_PIX_FMT_YUV420P;
+        ctx->max_b_frames = 0; // No B-frames for immediate output
+        ctx->profile = EncoderConfiguration::get_configuration(encoder).profile;
+
+        const char *preset = Server::videoPreset;
+        const auto set = [&](const char *name, const char *value) {
+            if (ffmpeg.av_opt_set(ctx->priv_data, name, value, 0) >= 0)
+                return true;
+            err = fmt::format("cannot set {} to {}", name, value);
+            return false;
+        };
+
+        if (encoder == KasmVideoEncoders::Encoder::av1_software) {
+            if (!set("preset", "12") || !set("svtav1-params", "rtc=1"))
+                return false;
+        } else if (!set("tune", "zerolatency") || !set("preset", preset))
+            return false;
+
+        if (ffmpeg.av_opt_set_int(ctx->priv_data, "crf", params.quality, 0) < 0) {
+            err = fmt::format("cannot set crf to {}", params.quality);
+            return false;
+        }
+
+        // x264 slice threads; 0 leaves x264's own choice (auto).
+        if (const int threads = Server::videoThreads; threads > 0) {
+            ctx->thread_count = threads;
+            ctx->thread_type = FF_THREAD_SLICE;
+        }
+
+        return true;
     }
 
     bool SoftwareEncoder::init(int width, int height, VideoEncoderParams params) {
@@ -171,76 +213,14 @@ namespace rfb {
 
         auto *ctx = ffmpeg.avcodec_alloc_context3(codec);
         if (!ctx) {
-            vlog.error("Cannot allocate AVCodecContext");
+            error = "cannot allocate AVCodecContext";
             return false;
         }
 
         ctx_guard.reset(ctx);
 
-        ctx->time_base = {1, params.frame_rate};
-        ctx->framerate = {params.frame_rate, 1};
-        ctx->gop_size = params.group_of_picture; // interval between I-frames
-        ctx->width = current_params.width;
-        ctx->height = current_params.height;
-        ctx->coded_width = current_params.width;
-        ctx->coded_height = current_params.height;
-        //  best
-        // ctx->pix_fmt = AV_PIX_FMT_YUV444P; // AV_PIX_FMT_YUV420P;
-        ctx->pix_fmt = AV_PIX_FMT_YUV420P;
-        ctx->max_b_frames = 0; // No B-frames for immediate output
-        ctx->profile = EncoderConfiguration::get_configuration(encoder).profile;
-
-        // HIGH
-        // if (ffmpeg.av_opt_set(ctx->priv_data, "tune", "zerolatency,stillimage", 0) != 0)
-        //     return false;
-        //
-        // // start here, lower (20–22) = better quality,
-        // // higher (24–28) = lower bitrate
-        // if (ffmpeg.av_opt_set(ctx->priv_data, "crf", "18", 0) != 0)
-        //     return false;
-        //
-        // // Preset: speed vs. compression efficiency
-        // if (ffmpeg.av_opt_set(ctx->priv_data, "preset", "medium", 0) != 0)
-        //     return false;
-
-        if (ffmpeg.av_opt_set(ctx->priv_data, "tune", "zerolatency", 0) < 0) {
-            vlog.info("Cannot set tune to zerolatency");
-        }
-
-        if (ffmpeg.av_opt_set(ctx->priv_data, "preset", "ultrafast", 0) < 0) {
-            vlog.info("Cannot set preset to ultrafast");
-        }
-
-        if (encoder == KasmVideoEncoders::Encoder::av1_software) {
-            if (ffmpeg.av_opt_set(ctx->priv_data, "preset", "12", 0) < 0) {
-                vlog.info("Cannot set preset to 8");
-            }
-
-            if (ffmpeg.av_opt_set(ctx->priv_data, "svtav1-params", "rtc=1", 0) < 0) {
-                vlog.info("Cannot set -svtav1-params to tune=0");
-            }
-        }
-
-        // start here, lower (20–22) = better quality,
-        // higher (24–28) = lower bitrate
-        if (ffmpeg.av_opt_set_int(ctx->priv_data, "crf", current_params.quality, 0) < 0) {
-            vlog.info("Cannot set crf to %d", current_params.quality);
-        }
-
-
-        // // Preset: speed vs. compression efficiency
-        // if (ffmpeg.av_opt_set(ctx->priv_data, "preset", "medium", 0) != 0)
-        //     return false;
-
-        /*if (ffmpeg.av_opt_set(ctx->priv_data, "preset", "ultrafast", 0) != 0)
-            throw std::runtime_error("Could not set codec setting");*/
-        // "ultrafast" = lowest latency but bigger bitrate
-        // "veryfast" = good balance for realtime
-        // "medium+" = too slow for live
-
-        // H.264 profile for better compression
-        // if (ffmpeg.av_opt_set(ctx->priv_data, "profile", "high", 0) != 0)
-        //     throw std::runtime_error("Could not set codec setting");
+        if (!configure(ffmpeg, ctx, encoder, current_params, error))
+            return false;
 
         auto *frame = frame_guard.get();
 
@@ -251,12 +231,12 @@ namespace rfb {
         frame->pict_type = AV_PICTURE_TYPE_I;
 
         if (ffmpeg.av_frame_get_buffer(frame, 0) < 0) {
-            vlog.error("Could not allocate frame data");
+            error = "cannot allocate frame data";
             return false;
         }
 
-        if (ffmpeg.avcodec_open2(ctx_guard.get(), codec, nullptr) < 0) {
-            vlog.error("Failed to open codec");
+        if (const int err = ffmpeg.avcodec_open2(ctx_guard.get(), codec, nullptr); err < 0) {
+            error = "cannot open the codec: " + ffmpeg.get_error_description(err);
             return false;
         }
 

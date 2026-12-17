@@ -18,6 +18,7 @@
 #pragma once
 
 #include <rfb/PixelBuffer.h>
+#include <string>
 #include "rfb/Encoder.h"
 
 namespace rfb {
@@ -42,7 +43,13 @@ namespace rfb {
         VideoEncoder(Id id, SConnection *conn) :
             Encoder(id, conn, encodingKasmVideo, static_cast<EncoderFlags>(EncoderUseNativePF | EncoderLossy), -1) {}
         virtual bool render(const PixelBuffer *pb, bool forceKeyFrame = false) = 0;
-        virtual void writeSkipRect() = 0;
+        // Why the last render() returned false.
+        [[nodiscard]] const std::string &last_error() const {
+            return error;
+        }
         ~VideoEncoder() override = default;
+
+    protected:
+        std::string error;
     };
 } // namespace rfb

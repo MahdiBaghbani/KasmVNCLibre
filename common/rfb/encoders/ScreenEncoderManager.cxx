@@ -167,8 +167,10 @@ namespace rfb {
 
             if (!screens[id].layout.dimensions.equals(screen.dimensions)) {
                 remove_screen(id);
-                if (!add_screen(id, screen))
+                if (!add_screen(id, screen)) {
+                    error = "cannot create the encoder";
                     return false;
+                }
             } else if (screen.dimensions.overlaps(bounds)) {
                 screens[id].dirty = true;
             }
@@ -247,8 +249,16 @@ namespace rfb {
                     });
             });
 
-            if (ctx.is_group_execution_cancelled())
+            if (ctx.is_group_execution_cancelled()) {
+                error = "a screen encoder failed";
+                for (auto index: screens_to_refresh) {
+                    if (const auto *encoder = screens[index].encoder; encoder && !screens[index].dirty && !encoder->last_error().empty()) {
+                        error = encoder->last_error();
+                        break;
+                    }
+                }
                 return false;
+            }
 
             for (auto index: screens_to_refresh) {
                 auto &screen = screens[index];
@@ -261,8 +271,10 @@ namespace rfb {
             if (auto encoder = screens[index].encoder; encoder) {
                 if (encoder->render(pb, forceKeyFrame))
                     send_frame(screens[index]);
-                else
+                else {
+                    error = encoder->last_error();
                     return false;
+                }
             }
         }
 

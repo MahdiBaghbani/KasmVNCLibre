@@ -47,10 +47,12 @@ namespace rfb {
         SoftwareEncoder(Screen layout, const FFmpeg &ffmpeg, SConnection *conn, KasmVideoEncoders::Encoder encoder,
                             VideoEncoderParams params);
     public:
+        // Sets up ctx for this encoder exactly as a viewer's stream uses it (Xvnc's self-test opens the same).
+        static bool configure(const FFmpeg &ffmpeg, AVCodecContext *ctx, KasmVideoEncoders::Encoder encoder,
+            const VideoEncoderParams &params, std::string &err);
         bool isSupported() const override;
         void writeRect(const PixelBuffer *pb, const Palette &palette) override;
         void writeSolidRect(int width, int height, const PixelFormat &pf, const rdr::U8 *colour) override;
         bool render(const PixelBuffer *pb, bool forceKeyFrame = false) override;
-        void writeSkipRect() override;
     };
 } // namespace rfb

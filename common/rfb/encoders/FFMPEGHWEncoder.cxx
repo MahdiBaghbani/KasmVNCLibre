@@ -397,13 +397,6 @@ namespace rfb {
     template<AVHWDeviceType HWDeviceType, AVPixelFormat AVPixFmt>
     void FFMPEGHWEncoder<HWDeviceType, AVPixFmt>::writeSolidRect(int width, int height, const PixelFormat &pf, const rdr::U8 *colour) {}
 
-    template<AVHWDeviceType HWDeviceType, AVPixelFormat AVPixFmt>
-    void FFMPEGHWEncoder<HWDeviceType, AVPixFmt>::writeSkipRect() {
-        auto *os = conn->getOutStream(conn->cp.supportsUdp);
-        os->writeU8(layout.id);
-        os->writeU8(kasmVideoSkip);
-    }
-
     template class FFMPEGHWEncoder<AV_HWDEVICE_TYPE_VAAPI, AV_PIX_FMT_VAAPI>;
     template class FFMPEGHWEncoder<AV_HWDEVICE_TYPE_CUDA, AV_PIX_FMT_CUDA>;
 } // namespace rfb

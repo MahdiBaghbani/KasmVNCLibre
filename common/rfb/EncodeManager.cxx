@@ -443,12 +443,21 @@ void EncodeManager::doUpdate(bool allowLossy, const Region& changed_,
 
     bool video_mode = video_mode_available && conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
     if (video_mode) {
-        video_mode = updateVideo(changed, layout, pb, fullRefreshRequested);
-        if (!video_mode)
-            conn->cp.encoder_config.encoder = KasmVideoEncoders::Encoder::unavailable;
+        std::string reason;
+        video_mode = updateVideo(changed, layout, pb, fullRefreshRequested, reason);
+        if (!video_mode) {
+            // Nothing was written for the failed frame: this update goes out as images.
+            conn->cp.encoder_config = KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
+            vlog.error("KasmVNCLibre: video encode failed, this client gets images: %s", reason.c_str());
+        }
     }
 
     if (!video_mode) {
+        // An image update ends the stream: the encoders are freed, so a return to video gets fresh
+        // ones, whose first frame is a keyframe.
+        if (auto *screen_encoder_manager = dynamic_cast<ScreenEncoderManager<> *>(encoders[encoderKasmVideo]))
+            screen_encoder_manager->clear();
+
         /*
          * We start by searching for solid rects, which are then removed
          * from the changed region.
@@ -484,10 +493,13 @@ void EncodeManager::doUpdate(bool allowLossy, const Region& changed_,
     conn->writer()->writeFramebufferUpdateEnd();
 }
 
-bool EncodeManager::updateVideo(const Region &changed, const ScreenSet &layout, const PixelBuffer *pb, bool fullRefreshRequested) {
+bool EncodeManager::updateVideo(const Region &changed, const ScreenSet &layout, const PixelBuffer *pb, bool forceKeyFrame,
+                                std::string &reason) {
     auto *screen_encoder_manager = dynamic_cast<ScreenEncoderManager<> *>(encoders[encoderKasmVideo]);
-    if (!screen_encoder_manager)
+    if (!screen_encoder_manager) {
+        reason = "no video encoder";
         return false;
+    }
 
     if (screen_encoder_manager->get_encoder_config().encoder != conn->cp.encoder_config.encoder) {
         screen_encoder_manager->clear();
@@ -500,12 +512,16 @@ bool EncodeManager::updateVideo(const Region &changed, const ScreenSet &layout, 
                 static_cast<uint8_t>(Server::videoQualityCRFCQP)});
     }
 
-    if (!screen_encoder_manager->sync_layout(layout, changed))
+    if (!screen_encoder_manager->sync_layout(layout, changed)) {
+        reason = screen_encoder_manager->last_error();
         return false;
+    }
 
     static const Palette palette;
-    if (!screen_encoder_manager->writeFrame(pb, palette, fullRefreshRequested))
+    if (!screen_encoder_manager->writeFrame(pb, palette, forceKeyFrame)) {
+        reason = screen_encoder_manager->last_error();
         return false;
+    }
 
     std::vector<Rect> rects;
     changed.get_rects(&rects);

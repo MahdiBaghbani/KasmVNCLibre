@@ -59,7 +59,6 @@ public:
     void writeRect(const PixelBuffer *pb, const Palette &palette) override;
     void writeSolidRect(int width, int height, const PixelFormat &pf, const rdr::U8 *colour) override;
     bool render(const PixelBuffer *pb, bool forceKeyFrame = false) override;
-    void writeSkipRect() override;
 };
 
     using FFMPEGVAAPIEncoder = FFMPEGHWEncoder<AV_HWDEVICE_TYPE_VAAPI, AV_PIX_FMT_VAAPI>;

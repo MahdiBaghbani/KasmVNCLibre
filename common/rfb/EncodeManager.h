@@ -108,7 +108,8 @@ namespace rfb {
                   const RenderedCursor* renderedCursor,
                   bool fullRefreshRequested = false);
 
-    bool updateVideo(const Region& changed, const ScreenSet &layout, const PixelBuffer* pb, bool fullRefreshRequested);
+    bool updateVideo(const Region& changed, const ScreenSet &layout, const PixelBuffer* pb, bool forceKeyFrame,
+                     std::string &reason);
 
     void prepareEncoders(bool allowLossy);
 

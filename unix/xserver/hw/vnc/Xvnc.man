@@ -646,6 +646,14 @@ Sets the video quality level for video streaming mode using CRF (Constant Rate F
 .B \-GroupOfPicture \fIgop\fP
 Sets the Group of Pictures (GOP) size for video streaming mode. This parameter controls how often keyframes are inserted in the video stream. A smaller GOP size results in more frequent keyframes, which can improve quality and error recovery but may increase bandwidth usage. The value should be a positive integer.
 
+.TP
+.B \-VideoPreset \fIpreset\fP
+The x264 preset of the software video encoder (for example ultrafast, veryfast, medium). Default is ultrafast.
+
+.TP
+.B \-VideoThreads \fIthreads\fP
+The number of x264 slice threads of the software video encoder, 0 to 16. 0 lets x264 choose. Default is 0.
+
 
 .SH USAGE WITH INETD
 By configuring the \fBinetd\fP(1) service appropriately, Xvnc can be launched

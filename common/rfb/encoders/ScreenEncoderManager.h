@@ -48,6 +48,7 @@ namespace rfb {
 
         KasmVideoEncoders::EncoderConfig base_video_encoder;
         KasmVideoEncoders::EncoderConfigs available_encoders;
+        std::string error;
 
         [[nodiscard]] VideoEncoder *add_encoder(const Screen &layout) const;
         bool add_screen(uint8_t index, const Screen &layout);
@@ -98,6 +99,11 @@ namespace rfb {
         bool sync_layout(const ScreenSet &layout, const Region &region);
         [[nodiscard]] KasmVideoEncoders::EncoderConfig get_encoder_config() const {
             return base_video_encoder;
+        }
+
+        // Why the last sync_layout() or writeFrame() returned false.
+        [[nodiscard]] const std::string &last_error() const {
+            return error;
         }
 
         // Encoder

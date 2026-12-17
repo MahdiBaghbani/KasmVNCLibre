@@ -295,6 +295,14 @@ rfb::IntParameter rfb::Server::groupOfPicture
 ("GroupOfPicture",
  "The number of frames to group together for encoding",
  24, 0, 100);
+rfb::StringParameter rfb::Server::videoPreset
+("VideoPreset",
+ "The x264 preset of the software video encoder",
+ "ultrafast");
+rfb::IntParameter rfb::Server::videoThreads
+("VideoThreads",
+ "The number of x264 slice threads of the software video encoder; 0 lets x264 choose",
+ 0, 0, 16);
 rfb::StringParameter rfb::Server::driNode
 ("drinode",
  "Path to the hardware acceleration device (e.g. /dev/dri/renderD128)",
