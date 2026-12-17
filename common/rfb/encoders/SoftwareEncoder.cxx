@@ -123,14 +123,9 @@ namespace rfb {
 
         auto *pkt = pkt_guard.get();
 
+        // zerolatency with sliced threads gives a packet per frame; no packet (EAGAIN included) is a
+        // failed frame. Nothing is written for it: the caller sends this update as images.
         err = ffmpeg.avcodec_receive_packet(ctx_guard.get(), pkt);
-        if (err == AVERROR(EAGAIN) || err == AVERROR_EOF) {
-            // Trying one more time
-            err = ffmpeg.avcodec_send_frame(ctx_guard.get(), nullptr);
-            err = ffmpeg.avcodec_receive_packet(ctx_guard.get(), pkt);
-        }
-
-        // Nothing is written for a failed frame: the caller sends this update as images.
         if (err < 0) {
             error = "cannot receive a packet: " + ffmpeg.get_error_description(err);
             return false;

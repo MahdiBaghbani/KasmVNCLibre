@@ -362,7 +362,9 @@ void EncodeManager::writeUpdate(const UpdateInfo& ui, const ScreenSet &layout, c
 
 bool EncodeManager::streaming() const
 {
-    return video_mode_available && conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
+    // Video rects need LastRect framing; a viewer without it gets images.
+    return video_mode_available && conn->cp.supportsLastRect &&
+           conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
 }
 
 void EncodeManager::writeLosslessRefresh(const Region& req,  const ScreenSet &layout, const PixelBuffer* pb,
@@ -461,6 +463,8 @@ void EncodeManager::doUpdate(bool allowLossy, const Region& changed_,
             // Nothing was written for the failed frame: this update goes out as images.
             conn->cp.encoder_config = KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
             vlog.error("KasmVNCLibre: video encode failed, this client gets images: %s", reason.c_str());
+            // The screen may still show video pixels: the idle lossless refresh repaints all of it.
+            lossyRegion.assign_union(Region(pb->getRect()));
         }
     }
 

@@ -30,7 +30,6 @@ namespace rfb {
     static constexpr unsigned int kasmVideoAV1 = 0x03 << 4; // AV1 encoding
     static constexpr unsigned int kasmVideoVP8 = 0x04 << 4; // VP8 encoding (not yet supported)
     static constexpr unsigned int kasmVideoVP9 = 0x05 << 4; // VP9 encoding (not yet supported)
-    static constexpr unsigned int kasmVideoSkip = 0x00 << 4; // Skip frame
 
     static constexpr auto dri_node_paths = std::to_array<const char *>({
         "renderD128",
