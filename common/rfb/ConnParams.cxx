@@ -372,18 +372,21 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
         clientparlog("videoQualityCRFCQP", value, can_apply);
     }
 
+    // KasmVNCLibre: the stream mode is a per-connection choice, not a server setting, so it
+    // applies whatever IgnoreClientSettingsKasm says. A viewer gets a codec only when the
+    // server offers it; anything else means images.
     if (encodings[i] >= pseudoEncodingStreamingModeAV1QSV && encodings[i] <= pseudoEncodingStreamingModeJpegWebp) {
-        if (can_apply) {
-            const auto encoder = KasmVideoEncoders::from_encoding(encodings[i]);
-            auto iter = std::find_if(available_encoders.begin(),
-                available_encoders.end(),
-                [encoder](const KasmVideoEncoders::EncoderConfig &config) { return config.encoder == encoder; });
-            if (iter != available_encoders.end())
-                encoder_config = *iter;
-            else
-                encoder_config = KasmVideoEncoders::EncoderConfig{encoder};
-        }
-        clientparlog("Encoder", encodings[i], can_apply);
+        const auto encoder = KasmVideoEncoders::from_encoding(encodings[i]);
+        auto iter = std::find_if(available_encoders.begin(),
+            available_encoders.end(),
+            [encoder](const KasmVideoEncoders::EncoderConfig &config) { return config.encoder == encoder; });
+        const auto chosen = iter != available_encoders.end() ? *iter
+                                                             : KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
+        if (chosen.encoder != encoder_config.encoder)
+            vlog.info("KasmVNCLibre: client stream mode %s",
+                chosen.encoder == KasmVideoEncoders::Encoder::unavailable ? "image" : KasmVideoEncoders::to_string(chosen.encoder));
+        encoder_config = chosen;
+        clientparlog("Encoder", encodings[i], true);
     }
 
     if (encodings[i] > 0)
