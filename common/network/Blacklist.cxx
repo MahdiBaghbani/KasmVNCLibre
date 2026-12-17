@@ -61,7 +61,7 @@ unsigned char bl_isBlacklisted(const char *addr) {
 		pthread_mutex_unlock(&hitmutex);
 		return 0;
 	} else {
-		blacklist[addr] = now;
+		// The block runs from the failure that started it; retries do not extend it.
 		pthread_mutex_unlock(&blmutex);
 		return 1;
 	}
