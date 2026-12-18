@@ -320,11 +320,16 @@ void XserverDesktop::handleSocketEvent(int fd, bool read, bool write)
     if (read) {
 
       if (fd == wakeuppipe[0]) {
+        // 'g': an input gate transition, which changes only the desktop name.
+        // Any other byte (send_full_frame, clear_clipboard) refreshes every viewer.
         unsigned char buf;
-        while (::read(fd, &buf, 1) > 0);
+        bool refresh = false;
+        while (::read(fd, &buf, 1) > 0)
+          refresh |= buf != 'g';
 
         server->checkInputGate();
-        server->refreshClients();
+        if (refresh)
+          server->refreshClients();
         return;
       }
 

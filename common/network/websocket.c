@@ -1809,7 +1809,7 @@ static uint8_t ownerapi(ws_ctx_t *ws_ctx, const char *in, const char * const use
         const uint8_t isopen = settings.inputGateCb(settings.messager, (int) ttl, seq, query,
                                                     &changed, &remaining);
         if (changed)
-            write(wakeuppipe[1], "", 1);
+            write(wakeuppipe[1], "g", 1);   // gate transition: the desktop name only, no refresh
 
         char body[64];
         sprintf(body, "{\"open\":%s,\"remaining_ms\":%d}", isopen ? "true" : "false", remaining);

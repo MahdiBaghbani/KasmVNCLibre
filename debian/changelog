@@ -9,6 +9,9 @@ kasmvnc (1.5.2-1+libre6) unstable; urgency=medium
     any other value stops Xvnc at start. The web client drops the QSV,
     NVENC, VAAPI, HEVC and AV1 stream mode ids and the unused hardware
     encoder profile setting.
+  * KasmVNCLibre: an input gate open or close sends each viewer the
+    desktop name only, no pixels (since libre3 every transition resent
+    the whole screen to every viewer).
 
  -- Mahdi Baghbani <mahdi-baghbani@azadehafzar.io>  Fri, 18 Dec 2026 12:00:00 +0000
 
