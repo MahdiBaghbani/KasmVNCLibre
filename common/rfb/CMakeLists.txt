@@ -70,11 +70,6 @@ set(RFB_SOURCES
         ffmpeg.cxx
         encoders/SoftwareEncoder.cxx
         encoders/ScreenEncoderManager.cxx
-        encoders/FFMPEGHWEncoder.cxx
-        encoders/ScreenEncoderManager.cxx
-        encoders/VideoEncoderFactory.cxx
-        encoders/EncoderProbe.cpp
-        encoders/EncoderConfiguration.cpp
         encoders/utils.cpp
 )
 
@@ -140,7 +135,6 @@ find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(CPUID REQUIRED libcpuid)
 pkg_check_modules(FMT REQUIRED fmt)
-pkg_check_modules(VIDEO_ACCELERATION REQUIRED libva libva-drm libdrm)
 
 find_package(TBB)
 if (TBB_FOUND)
@@ -175,7 +169,7 @@ target_include_directories(rfb PRIVATE
         ${LIBYUV_INCLUDE_DIR}
 )
 
-set(RFB_LIBRARIES ${RFB_LIBRARIES} tinyxml2_objs ${TBB_LIBRARIES} ${CPUID_LIBRARIES} ${FMT_LIBRARIES} ${VIDEO_ACCELERATION_LIBRARIES})
+set(RFB_LIBRARIES ${RFB_LIBRARIES} tinyxml2_objs ${TBB_LIBRARIES} ${CPUID_LIBRARIES} ${FMT_LIBRARIES})
 
 if (DEBUG_FFMPEG)
     set(RFB_LIBRARIES ${RFB_LIBRARIES} ${FFMPEG_LIBRARIES})
@@ -183,7 +177,6 @@ endif ()
 
 target_compile_definitions(rfb PRIVATE ${RFB_DEFINITIONS})
 
-target_include_directories(rfb PUBLIC ${VIDEO_ACCELERATION_INCLUDE_DIRS})
 target_link_libraries(rfb PUBLIC ${RFB_LIBRARIES})
 
 if (UNIX)

@@ -1,5 +1,29 @@
+diff --git a/app/constants.js b/app/constants.js
+index f53f1afe..f683cadd 100644
+--- a/app/constants.js
++++ b/app/constants.js
+@@ -1,6 +1,5 @@
+ export const UI_SETTINGS_CONTROL_ID = {
+     STREAM_MODE: 'stream_mode',
+-    HW_PROFILE: 'hw_encoder_profile',
+     GOP: 'gop',
+     VIDEO_STREAM_QUALITY: 'video_stream_quality',
+     SHOW_NOTIFICATIONS: 'show_notifications',
+@@ -12,12 +11,6 @@ export const UI_SETTINGS_STREAM_MODE_QUALITY_SETTINGS_GROUPS = {
+     VIDEO_GROUP: 'noVNC_setting_render_mode_video_quality_group'
+ };
+ 
+-export const UI_SETTING_PROFILE_OPTIONS = {
+-    MAIN: 0,
+-    BASELINE: 1,
+-    HIGH: 2
+-};
+-
+ export const UI_FPS_CHART = {
+     WIDTH: 200,
+     HEIGHT: 50,
 diff --git a/app/ui.js b/app/ui.js
-index 60fc27dc..dbf482a4 100644
+index 60fc27dc..09a4fc12 100644
 --- a/app/ui.js
 +++ b/app/ui.js
 @@ -49,7 +49,7 @@ import {
@@ -30,19 +54,20 @@ index 60fc27dc..dbf482a4 100644
          } catch (e) {
              Log.Warn('Failed to detect codecs: ', e);
          }
-@@ -335,9 +336,9 @@ const UI = {
+@@ -335,10 +336,9 @@ const UI = {
          UI.initSetting('enable_ime', false);
          UI.initSetting('enable_webrtc', false);
          UI.initSetting('enable_hidpi', false);
 -        UI.initSetting('fallback_image_mode', false);
  
 -        UI.initSetting(UI_SETTINGS.STREAM_MODE, encodings.pseudoEncodingStreamingModeJpegWebp);
+-        // UI.initSetting(UI_SETTINGS.HW_PROFILE, UI_SETTING_PROFILE_OPTIONS.BASELINE);
 +        // KasmVNCLibre: the stream mode lives in memory only and starts in images.
 +        WebUtil.setSetting(UI_SETTINGS.STREAM_MODE, encodings.pseudoEncodingStreamingModeJpegWebp);
-         // UI.initSetting(UI_SETTINGS.HW_PROFILE, UI_SETTING_PROFILE_OPTIONS.BASELINE);
          UI.initSetting(UI_SETTINGS.GOP, this.getSetting('framerate'));
          UI.initSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY, 43);
-@@ -378,19 +379,6 @@ const UI = {
+         // UI.initSetting(UI_SETTINGS.PRESET, 3);
+@@ -378,19 +378,6 @@ const UI = {
  
          UI.setupSettingLabels();
          UI.updateQuality();
@@ -62,15 +87,16 @@ index 60fc27dc..dbf482a4 100644
      },
      initMouseButtonMapper() {
          const mouseButtonMapper = new MouseButtonMapper();
-@@ -708,7 +696,6 @@ const UI = {
+@@ -708,8 +695,6 @@ const UI = {
          UI.addSettingChangeHandler('enable_threading');
          UI.addSettingChangeHandler('enable_threading', UI.threading);
  
 -        UI.addSettingChangeHandler(UI_SETTINGS.STREAM_MODE, UI.streamMode);
-         // UI.addSettingChangeHandlerByName(UI_SETTINGS.HW_PROFILE);
+-        // UI.addSettingChangeHandlerByName(UI_SETTINGS.HW_PROFILE);
          UI.addSettingChangeHandlerByName(UI_SETTINGS.GOP);
          UI.addSettingChangeHandlerByName(UI_SETTINGS.VIDEO_STREAM_QUALITY);
-@@ -911,12 +898,6 @@ const UI = {
+         // UI.addSettingChangeHandlerByName(UI_SETTINGS.PRESET);
+@@ -911,12 +896,6 @@ const UI = {
          UI.saveSetting(UI_SETTINGS.PRESET);
      },
  
@@ -83,7 +109,7 @@ index 60fc27dc..dbf482a4 100644
      applyStreamMode(mode, configuration) {
          UI.toggleStreamModeGroupVisibility(mode);
  
-@@ -941,49 +922,27 @@ const UI = {
+@@ -941,49 +920,27 @@ const UI = {
          const framerateSettingName = isImageMode ? 'framerate_image_mode' : 'framerate_streaming_mode';
          const frameRate = parseInt(UI.getSetting(framerateSettingName));
          UI.updateQuality(frameRate);
@@ -150,7 +176,7 @@ index 60fc27dc..dbf482a4 100644
      },
  
      updateQualitySliderRange(codecId, config) {
-@@ -1015,56 +974,6 @@ const UI = {
+@@ -1015,56 +972,6 @@ const UI = {
          UI.saveSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY);
      },
  
@@ -207,7 +233,15 @@ index 60fc27dc..dbf482a4 100644
      showStatus(text, statusType, time, kasm = false) {
          // If inside the full Kasm CDI framework, don't show messages unless explicitly told to
          if (WebUtil.isInsideKasmVDI() && !kasm) {
-@@ -1874,8 +1783,8 @@ const UI = {
+@@ -1799,7 +1706,6 @@ const UI = {
+         UI.rfb.videoQuality = parseInt(UI.getSetting('video_quality'));
+         UI.rfb.enableHiDpi = UI.getSetting('enable_hidpi');
+         UI.rfb.threading = UI.getSetting('enable_threading');
+-        // UI.rfb.hwEncoderProfile = parseInt(UI.getSetting(UI_SETTINGS.HW_PROFILE));
+         UI.rfb.gop = parseInt(UI.getSetting(UI_SETTINGS.GOP));
+         UI.rfb.videoStreamQuality = parseInt(UI.getSetting(UI_SETTINGS.VIDEO_STREAM_QUALITY));
+         Log.Info('Loaded from localStorage - Quality: ', UI.rfb.videoStreamQuality, ' Stream mode: ', UI.rfb.streamMode, ' GOP:', UI.rfb.gop);
+@@ -1874,8 +1780,8 @@ const UI = {
          UI.rfb.addEventListener("badencoding", (e) => {
              Log.Warn("Reconnecting due to encoding error or corrupted frame...");
  
@@ -218,7 +252,7 @@ index 60fc27dc..dbf482a4 100644
              UI.forceReconnect = true;
              UI.disconnect();
          });
-@@ -1896,7 +1805,7 @@ const UI = {
+@@ -1896,7 +1802,7 @@ const UI = {
          UI.rfb.addEventListener("imagemode", UI.switchToImageMode);
          UI.rfb.addEventListener("videocodecschange", (e) => {
              Log.Info('Codec configurations received:', e.detail?.configurations);
@@ -227,7 +261,7 @@ index 60fc27dc..dbf482a4 100644
          });
  
          UI.rfb.translateShortcuts = UI.getSetting('translate_shortcuts');
-@@ -1904,6 +1813,8 @@ const UI = {
+@@ -1904,6 +1810,8 @@ const UI = {
          UI.rfb.scaleViewport = UI.getSetting('resize') === 'scale';
          UI.rfb.resizeSession = UI.getSetting('resize') === 'remote';
  
@@ -236,7 +270,7 @@ index 60fc27dc..dbf482a4 100644
          UI.setConnectionQualityValues();
  
          UI.rfb.compressionLevel = parseInt(UI.getSetting('compression'));
-@@ -2211,18 +2122,10 @@ const UI = {
+@@ -2211,18 +2119,10 @@ const UI = {
      switchToImageMode(e) {
          Log.Warn('Switching to image mode due to decoder error or incompatibility');
  
@@ -257,7 +291,7 @@ index 60fc27dc..dbf482a4 100644
      },
  
      //send message to parent window
-@@ -2378,28 +2281,6 @@ const UI = {
+@@ -2378,28 +2278,6 @@ const UI = {
                          UI.rfb.terminate();
                      }
                      break;
@@ -748,11 +782,104 @@ index 93fef11b..6b193fc0 100644
          }
  
          const ts = ++this._localDecoderTs;
+diff --git a/core/encodings.js b/core/encodings.js
+index 4e6c9791..3cc2f181 100644
+--- a/core/encodings.js
++++ b/core/encodings.js
+@@ -41,30 +41,12 @@ export const encodings = {
+     pseudoEncodingKasmDisconnectNotify: -1885,
+     pseudoEncodingDirectMouse: -1884,
+ 
+-    pseudoEncodingHardwareProfile0: -1170,
+-    pseudoEncodingHardwareProfile4: -1166,
+-
+     pseudoEncodingGOP1: -1165,
+     pseudoEncodingGOP60: -1105,
+     pseudoEncodingStreamingVideoQualityLevel0: -1104,
+     pseudoEncodingStreamingVideoQualityLevel63: -1041,
+ 
+-    // AV1
+-    pseudoEncodingStreamingModeAV1QSV: -1040,
+-    pseudoEncodingStreamingModeAV1NVENC: -1039,
+-    pseudoEncodingStreamingModeAV1VAAPI: -1038,
+-    pseudoEncodingStreamingModeAV1SW: -1037,
+-    pseudoEncodingStreamingModeAV1: -1036,
+-    // h.265
+-    pseudoEncodingStreamingModeHEVCQSV: -1035,
+-    pseudoEncodingStreamingModeHEVCNVENC: -1034,
+-    pseudoEncodingStreamingModeHEVCVAAPI: -1033,
+-    pseudoEncodingStreamingModeHEVCSW: -1032,
+-    pseudoEncodingStreamingModeHEVC: -1031,
+-    // h.264
+-    pseudoEncodingStreamingModeAVCQSV: -1030,
+-    pseudoEncodingStreamingModeAVCNVENC: -1029,
+-    pseudoEncodingStreamingModeAVCVAAPI: -1028,
++    // KasmVNCLibre: H.264 from libx264 is the only stream.
+     pseudoEncodingStreamingModeAVCSW: -1027,
+     pseudoEncodingStreamingModeAVC: -1026,
+ 
+@@ -100,24 +82,9 @@ export function encodingName(num) {
+         case encodings.encodingHextile:         return "Hextile";
+         case encodings.encodingTight:           return "Tight";
+         case encodings.encodingTightPNG:        return "TightPNG";
+-        case encodings.pseudoEncodingStreamingModeAVCQSV:
+-        case encodings.pseudoEncodingStreamingModeAVCNVENC:
+-        case encodings.pseudoEncodingStreamingModeAVCVAAPI:
+         case encodings.pseudoEncodingStreamingModeAVCSW:
+         case encodings.pseudoEncodingStreamingModeAVC:
+             return "KasmVideo AVC";
+-        case encodings.pseudoEncodingStreamingModeHEVCQSV:
+-        case encodings.pseudoEncodingStreamingModeHEVCNVENC:
+-        case encodings.pseudoEncodingStreamingModeHEVCVAAPI:
+-        case encodings.pseudoEncodingStreamingModeHEVCSW:
+-        case encodings.pseudoEncodingStreamingModeHEVC:
+-            return "KasmVideo HEVC";
+-        case encodings.pseudoEncodingStreamingModeAV1QSV:
+-        case encodings.pseudoEncodingStreamingModeAV1NVENC:
+-        case encodings.pseudoEncodingStreamingModeAV1VAAPI:
+-        case encodings.pseudoEncodingStreamingModeAV1SW:
+-        case encodings.pseudoEncodingStreamingModeAV1:
+-            return "KasmVideo AV1";
+         default:                                return "[unknown encoding " + num + "]";
+     }
+ }
 diff --git a/core/rfb.js b/core/rfb.js
-index b3bee2fa..ee0c5cfe 100644
+index b3bee2fa..9478459c 100644
 --- a/core/rfb.js
 +++ b/core/rfb.js
-@@ -810,9 +810,6 @@ export default class RFB extends EventTargetMixin {
+@@ -40,7 +40,7 @@ import KasmVideoDecoder from "./decoders/kasmvideo.js";
+ import TightDecoder from "./decoders/tight.js";
+ import TightPNGDecoder from "./decoders/tightpng.js";
+ import UDPDecoder from './decoders/udp.js';
+-import {FPS, UI_SETTING_PROFILE_OPTIONS} from '../app/constants.js';
++import {FPS} from '../app/constants.js';
+ 
+ // How many seconds to wait for a disconnect to finish
+ const DISCONNECT_TIMEOUT = 3;
+@@ -342,7 +342,6 @@ export default class RFB extends EventTargetMixin {
+         this._compressionLevel = 2;
+         this._clipHash = 0;
+ 
+-        this._hwEncoderProfile = UI_SETTING_PROFILE_OPTIONS.BASELINE;
+         this._gop = this._frameRate;
+         this._videoStreamQuality = 23;
+         this._qualityPreset = 3;
+@@ -769,14 +768,6 @@ export default class RFB extends EventTargetMixin {
+         }
+     }
+ 
+-    get hwEncoderProfile() { return this._hwEncoderProfile; }
+-    set hwEncoderProfile(value) {
+-        if (value !== this._hwEncoderProfile) {
+-            this._hwEncoderProfile = value;
+-            this._pendingApplyEncodingChanges = true
+-        }
+-    }
+-
+     get gop() { return this._gop; }
+     set gop(value) {
+         if (value !== this._gop) {
+@@ -810,9 +801,6 @@ export default class RFB extends EventTargetMixin {
          if (value !== this._streamMode) {
              this._streamMode = value;
              this._pendingApplyEncodingChanges = true;
@@ -762,6 +889,14 @@ index b3bee2fa..ee0c5cfe 100644
          }
      }
  
+@@ -3335,7 +3323,6 @@ export default class RFB extends EventTargetMixin {
+         encs.push(encodings.pseudoEncodingMaxVideoResolution);
+ 
+         // Order is important: first options, then streaming mode
+-        // encs.push(encodings.pseudoEncodingHardwareProfile0 + this.hwEncoderProfile);
+         encs.push(encodings.pseudoEncodingGOP1 + this.gop);
+         encs.push(encodings.pseudoEncodingStreamingVideoQualityLevel0 + this.videoStreamQuality);
+         encs.push(this.streamMode);
 diff --git a/index.html b/index.html
 index ed72bacc..67bba7d8 100644
 --- a/index.html

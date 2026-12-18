@@ -6,8 +6,8 @@ import base64, http.client, json, os, shlex, socket, struct, subprocess, sys, th
 
 ENC_RAW, ENC_DESKTOP_SIZE, ENC_DESKTOP_NAME, ENC_EXT_DESKTOP_SIZE = 0, -223, -307, -308
 ENC_KASM_VIDEO, ENC_LAST_RECT = 17, -224
-# Stream modes: images (JPEG/WebP), SW H.264, SW HEVC
-MODE_IMAGE, MODE_H264, MODE_HEVC = -1025, -1027, -1032
+# Stream modes: images (JPEG/WebP), SW H.264, and a stream mode id the server does not offer (upstream's SW HEVC)
+MODE_IMAGE, MODE_H264, MODE_UNOFFERED = -1025, -1027, -1032
 # Kasm pseudo-encodings: stream quality (CRF = 51 - (enc - QUALITY0) for H.264), GOP, frame rate
 QUALITY0, GOP1, FPS10 = -1104, -1165, -2048
 

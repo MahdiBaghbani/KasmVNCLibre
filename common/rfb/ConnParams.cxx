@@ -163,7 +163,7 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
 
   const bool canChangeSettings = !shandler || shandler->canChangeKasmSettings();
   const bool can_apply = !rfb::Server::ignoreClientSettingsKasm && canChangeSettings;
-  auto stream_mode = encoder_config;
+  auto stream_mode = encoder;
 
   for (int i = nEncodings-1; i >= 0; i--) {
     switch (encodings[i]) {
@@ -351,14 +351,6 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
         clientparlog("videoScaling", encodings[i] - pseudoEncodingVideoScalingLevel0, can_apply);
     }
 
-      //        encs.push(encodings.pseudoEncodingStreamingMode + this.streamMode);
-
-    // if (encodings[i] >= pseudoEncodingHardwareProfile0 && encodings[i] <= pseudoEncodingHardwareProfile4) {
-    //     if (appliable)
-    //         Server::hardwareProfile.setParam(encodings[i] - pseudoEncodingHardwareProfile0);
-    //     clientparlog("hardwareProfile", encodings[i] - pseudoEncodingHardwareProfile0, appliable);
-    // }
-
     if (encodings[i] >= pseudoEncodingGOP1 && encodings[i] <= pseudoEncodingGOP60) {
         if (can_apply)
             Server::groupOfPicture.setParam(encodings[i] - pseudoEncodingGOP1);
@@ -366,8 +358,7 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
     }
 
     if (encodings[i] >= pseudoEncodingStreamingVideoQualityLevel0 && encodings[i] <= pseudoEncodingStreamingVideoQualityLevel63) {
-        const auto &config = EncoderConfiguration::get_configuration(stream_mode.encoder);
-        const auto value = config.quality.max - encodings[i] + pseudoEncodingStreamingVideoQualityLevel0;
+        const auto value = h264_configuration.quality.max - encodings[i] + pseudoEncodingStreamingVideoQualityLevel0;
         if (can_apply)
             Server::videoQualityCRFCQP.setParam(value);
         clientparlog("videoQualityCRFCQP", value, can_apply);
@@ -376,13 +367,9 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
     // KasmVNCLibre: the stream mode is a per-connection choice, not a server setting, so it
     // applies whatever IgnoreClientSettingsKasm says. A viewer gets a codec only when the
     // server offers it; anything else means images.
-    if (encodings[i] >= pseudoEncodingStreamingModeAV1QSV && encodings[i] <= pseudoEncodingStreamingModeJpegWebp) {
-        const auto encoder = KasmVideoEncoders::from_encoding(encodings[i]);
-        auto iter = std::find_if(available_encoders.begin(),
-            available_encoders.end(),
-            [encoder](const KasmVideoEncoders::EncoderConfig &config) { return config.encoder == encoder; });
-        stream_mode = iter != available_encoders.end() ? *iter
-                                                       : KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
+    // The stream mode ids sit between the stream quality levels and images (-1040..-1025).
+    if (encodings[i] > pseudoEncodingStreamingVideoQualityLevel63 && encodings[i] <= pseudoEncodingStreamingModeJpegWebp) {
+        stream_mode = video_available ? KasmVideoEncoders::from_encoding(encodings[i]) : KasmVideoEncoders::Encoder::unavailable;
         clientparlog("Encoder", encodings[i], true);
     }
 
@@ -392,11 +379,11 @@ void ConnParams::setEncodings(int nEncodings, const rdr::S32* encodings)
 
   // KasmVNCLibre: video rects need LastRect framing; a viewer without it gets images.
   if (!supportsLastRect)
-    stream_mode = KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
-  if (stream_mode.encoder != encoder_config.encoder)
+    stream_mode = KasmVideoEncoders::Encoder::unavailable;
+  if (stream_mode != encoder)
     vlog.info("KasmVNCLibre: client stream mode %s",
-              stream_mode.encoder == KasmVideoEncoders::Encoder::unavailable ? "image" : KasmVideoEncoders::to_string(stream_mode.encoder));
-  encoder_config = stream_mode;
+              stream_mode == KasmVideoEncoders::Encoder::unavailable ? "image" : KasmVideoEncoders::to_string(stream_mode));
+  encoder = stream_mode;
 
   // QOI-specific overrides
   if (supportsQOI)

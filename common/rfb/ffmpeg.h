@@ -57,12 +57,6 @@ class FFmpeg final {
         }
     };
 
-    struct AVBufferRefDeleter {
-        void operator()(AVBufferRef *buf) const {
-            av_buffer_unref(&buf);
-        }
-    };
-
 #define DEFINE_GUARD(name, type) using name##Guard = std::unique_ptr<type, type##Deleter>;
 
     // libavutil
@@ -70,17 +64,8 @@ class FFmpeg final {
     using av_frame_alloc_func = AVFrame *(*) ();
     using av_frame_get_buffer_func = int (*)(AVFrame *frame, int align);
     using av_frame_unref_func = void (*)(AVFrame *frame);
-    using av_opt_next_func = const AVOption *(*) (const void *obj, const AVOption *prev);
     using av_opt_set_func = int (*)(void *obj, const char *name, const char *val, int search_flags);
     using av_opt_set_int_func = int (*)(void *obj, const char *name, int64_t val, int search_flags);
-    using av_buffer_unref_func = void (*)(AVBufferRef **);
-    using av_hwdevice_ctx_create_func = int (*)(AVBufferRef **device_ctx, AVHWDeviceType type, const char *device,
-                                                AVDictionary *opts, int flags);
-    using av_hwframe_ctx_alloc_func = AVBufferRef *(*) (AVBufferRef *device_ctx);
-    using av_hwframe_ctx_init_func = int (*)(AVBufferRef *ref);
-    using av_buffer_ref_func = AVBufferRef *(*) (const AVBufferRef *buf);
-    using av_hwframe_get_buffer_func = int (*)(AVBufferRef *hwframe_ctx, AVFrame *frame, int flags);
-    using av_hwframe_transfer_data_func = int (*)(AVFrame *dst, const AVFrame *src, int flags);
     using av_strerror_func = int (*)(int errnum, char *errbuf, size_t errbuf_size);
     using av_log_set_level_func = void (*)(int level);
     using av_log_set_callback_func = void (*)(void (*callback)(void *, int, const char *, va_list));
@@ -90,7 +75,6 @@ class FFmpeg final {
     using avcodec_configuration_func = const char *(*) ();
     using avcodec_free_context_func = void (*)(AVCodecContext **);
     using av_packet_free_func = void (*)(AVPacket **);
-    using avcodec_find_encoder_func = const AVCodec *(*) (AVCodecID id);
     using avcodec_find_encoder_by_name_func = const AVCodec *(*) (const char *name);
     using avcodec_alloc_context3_func = AVCodecContext *(*) (const AVCodec *codec);
     using avcodec_open2_func = int (*)(AVCodecContext *avctx, const AVCodec *codec, AVDictionary **options);
@@ -98,8 +82,6 @@ class FFmpeg final {
     using avcodec_send_frame_func = int (*)(AVCodecContext *avctx, const AVFrame *frame);
     using avcodec_receive_packet_func = int (*)(AVCodecContext *avctx, AVPacket *avpkt);
     using av_packet_unref_func = void (*)(AVPacket *pkt);
-    using avcodec_flush_buffers_func = void (*)(AVCodecContext *avctx);
-    using av_codec_is_encoder_func = int (*)(const AVCodec *codec);
 
     struct DlHandler {
         void operator()(void *handle) const {
@@ -114,16 +96,8 @@ class FFmpeg final {
     av_frame_alloc_func av_frame_alloc_f{};
     av_frame_get_buffer_func av_frame_get_buffer_f{};
     av_frame_unref_func av_frame_unref_f{};
-    av_opt_next_func av_opt_next_f{};
     av_opt_set_func av_opt_set_f{};
     av_opt_set_int_func av_opt_set_int_f{};
-    static inline av_buffer_unref_func av_buffer_unref_f{};
-    av_hwdevice_ctx_create_func av_hwdevice_ctx_create_f{};
-    av_hwframe_ctx_alloc_func av_hwframe_ctx_alloc_f{};
-    av_hwframe_ctx_init_func av_hwframe_ctx_init_f{};
-    av_buffer_ref_func av_buffer_ref_f{};
-    av_hwframe_get_buffer_func av_hwframe_get_buffer_f{};
-    av_hwframe_transfer_data_func av_hwframe_transfer_data_f{};
     av_strerror_func av_strerror_f{};
     av_log_set_level_func av_log_set_level_f{};
     av_log_set_callback_func av_log_set_callback_f{};
@@ -133,7 +107,6 @@ class FFmpeg final {
     static inline avcodec_configuration_func avcodec_configuration_f{};
     static inline avcodec_free_context_func avcodec_free_context_f{};
     static inline av_packet_free_func av_packet_free_f{};
-    avcodec_find_encoder_func avcodec_find_encoder_f{};
     avcodec_find_encoder_by_name_func avcodec_find_encoder_by_name_f{};
     avcodec_alloc_context3_func avcodec_alloc_context3_f{};
     avcodec_open2_func avcodec_open2_f{};
@@ -141,8 +114,6 @@ class FFmpeg final {
     avcodec_send_frame_func avcodec_send_frame_f{};
     avcodec_receive_packet_func avcodec_receive_packet_f{};
     av_packet_unref_func av_packet_unref_f{};
-    avcodec_flush_buffers_func avcodec_flush_buffers_f{};
-    av_codec_is_encoder_func av_codec_is_encoder_f{};
 
     DlHandlerGuard libavutil{};
     DlHandlerGuard libavcodec{};
@@ -191,10 +162,6 @@ public:
         av_frame_unref_f(frame);
     }
 
-    [[nodiscard]] const AVOption *av_opt_next(const void *obj, const AVOption *prev) {
-        return av_opt_next_f(obj, prev);
-    }
-
     [[nodiscard]] int av_opt_set(void *obj, const char *name, const char *val, int search_flags) const {
         return av_opt_set_f(obj, name, val, search_flags);
     }
@@ -203,40 +170,7 @@ public:
         return av_opt_set_int_f(obj, name, val, search_flags);
     }
 
-    static void av_buffer_unref(AVBufferRef **buf) {
-        av_buffer_unref_f(buf);
-    }
-
-    [[nodiscard]] int av_hwdevice_ctx_create(AVBufferRef **device_ctx, AVHWDeviceType type, const char *device,
-                                             AVDictionary *opts, int flags) const {
-        return av_hwdevice_ctx_create_f(device_ctx, type, device, opts, flags);
-    }
-
-    [[nodiscard]] AVBufferRef *av_hwframe_ctx_alloc(AVBufferRef *device_ctx) const {
-        return av_hwframe_ctx_alloc_f(device_ctx);
-    }
-
-    [[nodiscard]] int av_hwframe_ctx_init(AVBufferRef *ref) const {
-        return av_hwframe_ctx_init_f(ref);
-    }
-
-    [[nodiscard]] AVBufferRef *av_buffer_ref(const AVBufferRef *buf) const {
-        return av_buffer_ref_f(buf);
-    }
-
-    [[nodiscard]] int av_hwframe_get_buffer(AVBufferRef *hwframe_ctx, AVFrame *frame, int flags) const {
-        return av_hwframe_get_buffer_f(hwframe_ctx, frame, flags);
-    }
-
-    [[nodiscard]] int av_hwframe_transfer_data(AVFrame *dst, const AVFrame *src, int flags) const {
-        return av_hwframe_transfer_data_f(dst, src, flags);
-    }
-
     // libavcodec
-    [[nodiscard]] const AVCodec *avcodec_find_encoder(AVCodecID id) const {
-        return avcodec_find_encoder_f(id);
-    }
-
     static void avcodec_free_context(AVCodecContext **avctx) {
         avcodec_free_context_f(avctx);
     }
@@ -273,18 +207,9 @@ public:
         av_packet_unref_f(pkt);
     }
 
-    void avcodec_flush_buffers(AVCodecContext *avctx) const {
-        avcodec_flush_buffers_f(avctx);
-    }
-
-    int av_codec_is_encoder(const AVCodec *codec) const {
-        return av_codec_is_encoder_f(codec);
-    }
-
     DEFINE_GUARD(Frame, AVFrame)
     DEFINE_GUARD(Packet, AVPacket)
     DEFINE_GUARD(Context, AVCodecContext)
-    DEFINE_GUARD(Buffer, AVBufferRef);
 
     [[nodiscard]] std::string get_error_description(int err) const {
         char errbuf[AV_ERROR_MAX_STRING_SIZE]{};

@@ -80,7 +80,6 @@
 
 #include <fmt/core.h>
 #include "encoders/KasmVideoConstants.h"
-#include "encoders/EncoderProbe.h"
 
 using namespace rfb;
 
@@ -134,7 +133,7 @@ static void parseRegionPart(const bool percents, rdr::U16 &pcdest, int &dest,
   *inptr = ptr;
 }
 
-VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_encoders::EncoderProbe &encoder_probe_)
+VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_)
   : blHosts(&blacklist), desktop(desktop_), desktopStarted(false),
     blockCounter(0), pb(nullptr), blackedpb(nullptr), ledState(ledUnknown),
     name(strDup(name_)), pointerClient(nullptr), clipboardClient(nullptr),
@@ -145,7 +144,7 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
     sizeLockTimer(this), sizeUnlockTimer(this),
     inputGateTimer(this), baseName(strDup(name_)),
     frameTimer(this), screenshotTimer(this), apimessager(nullptr), trackingFrameStats(0),
-    clipboardId(0), sendWatermark(false), encoder_probe(encoder_probe_)
+    clipboardId(0), sendWatermark(false)
 {
     auto to_string = [](const bool value) {
         return value ? "yes" : "no";
@@ -158,19 +157,6 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_, const video_enco
               to_string(cpu_info::has_sse4_1),
               to_string(cpu_info::has_sse4_2),
               to_string(cpu_info::has_avx512f));
-
-    std::string available_accelerators{};
-    for (const auto &[encoder, _]: encoder_probe.get_available_encoders()) {
-        if (KasmVideoEncoders::is_accelerated(encoder)) {
-            if (!available_accelerators.empty())
-                available_accelerators.append(", ");
-
-            available_accelerators.append(KasmVideoEncoders::to_string(encoder));
-        }
-    }
-
-    slog.info("Hardware video encoding acceleration capability: %s",
-        available_accelerators.empty() ? "none" : available_accelerators.c_str());
 
   DLPRegion.enabled = DLPRegion.percents = false;
 
@@ -316,7 +302,7 @@ void VNCServerST::addSocket(network::Socket* sock, bool outgoing)
     lastConnectionTime = time(0);
   }
 
-  VNCSConnectionST* client = new VNCSConnectionST(this, sock, encoder_probe, outgoing);
+  VNCSConnectionST* client = new VNCSConnectionST(this, sock, outgoing);
   client->init();
 
   if (watermarkData)
@@ -1248,7 +1234,7 @@ void VNCServerST::writeUpdate()
 
   bool video_streaming_enabled = true;
   for (auto client : clients) {
-      video_streaming_enabled &= client->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
+      video_streaming_enabled &= client->cp.encoder != KasmVideoEncoders::Encoder::unavailable;
   }
 
   comparer->getUpdateInfo(&ui, pb->getRect());

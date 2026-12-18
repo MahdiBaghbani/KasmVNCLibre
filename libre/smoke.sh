@@ -28,12 +28,13 @@ docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/libre:/libre:ro" -e DEB="/dist/
   # A write user that is not an owner: the owner API must refuse it.
   printf "viewerpw\nviewerpw\n" | kasmvncpasswd -u viewer -w /root/.kasmpasswd >/dev/null
   # -tst: no XTEST, as in the desktop image. -desktop: the input smoke checks the exact name.
-  # The stream params and IgnoreClientSettingsKasm as the gitops chart and the desktop image set them.
+  # The stream params and IgnoreClientSettingsKasm as the gitops chart and the desktop image set them;
+  # -drinode as vncserver passes it from the package defaults.
   Xvnc :1 -geometry 1920x1080 -depth 24 -ac -tst -desktop smoke -websocketPort 6901 -interface 127.0.0.1 \
     -KasmPasswordFile /root/.kasmpasswd -SecurityTypes None \
     -SizeLockSettleMs 1000 -SizeUnlockIdleSec 3 -publicIP 127.0.0.1 \
     -videoCodec h264 -VideoQualityCRFCQP 28 -VideoPreset veryfast -VideoThreads 4 -FrameRate 24 -GroupOfPicture 24 \
-    -IgnoreClientSettingsKasm 1 >/tmp/xvnc.log 2>&1 &
+    -IgnoreClientSettingsKasm 1 -drinode /dev/dri/renderD128 >/tmp/xvnc.log 2>&1 &
   # Wait for the API, not the X socket: startup can stall on the WebRTC public IP lookup before the port opens.
   python3 -c "import socket,sys,time
 for _ in range(90):

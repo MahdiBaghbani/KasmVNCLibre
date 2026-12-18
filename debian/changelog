@@ -1,3 +1,17 @@
+kasmvnc (1.5.2-1+libre6) unstable; urgency=medium
+
+  * KasmVNCLibre: the GPU video encoders are removed; libx264 is the only
+    video encoder. Gone: the VAAPI and NVENC encoders and their start-up
+    probe (which logged CUDA and VA errors at every start), the HEVC and
+    AV1 encoders, the drinode Xvnc param (the -drinode option stays for
+    -hw3d), the libva and libdrm build dependencies and the VA driver
+    recommendation. videoCodec takes only h264 (the package default);
+    any other value stops Xvnc at start. The web client drops the QSV,
+    NVENC, VAAPI, HEVC and AV1 stream mode ids and the unused hardware
+    encoder profile setting.
+
+ -- Mahdi Baghbani <mahdi-baghbani@azadehafzar.io>  Fri, 18 Dec 2026 12:00:00 +0000
+
 kasmvnc (1.5.2-1+libre5) unstable; urgency=medium
 
   * KasmVNCLibre: H.264 video stream. A viewer picks the server's video

@@ -774,22 +774,15 @@ void SMsgWriter::writeUnixRelay(const char *name, const rdr::U8 *buf, const unsi
 void SMsgWriter::writeVideoEncoders(const std::vector<int32_t> &encoders) {
     startMsg(msgTypeVideoEncoders);
 
-    std::vector<int32_t> conjunction;
+    // KasmVNCLibre: the only codec on offer is H.264 (libx264), for a viewer that asks for it.
+    const bool offer = cp->video_available &&
+        std::find(encoders.begin(), encoders.end(), pseudoEncodingStreamingModeAVC) != encoders.end();
 
-    for (const auto &[encoder, _]: cp->available_encoders) {
-        if (std::find(encoders.begin(), encoders.end(), KasmVideoEncoders::to_streaming_mode(encoder)) != encoders.end()) {
-            conjunction.push_back(KasmVideoEncoders::to_encoding(encoder));
-        }
-    }
+    os->writeU8(offer ? 1 : 0);
 
-    const uint8_t size = conjunction.size();
-    os->writeU8(size);
-
-    for (const auto encoder: conjunction) {
-        os->writeS32(encoder);
-
-        const auto &config = EncoderConfiguration::get_configuration(KasmVideoEncoders::from_encoding(encoder));
-
+    if (offer) {
+        const auto &config = h264_configuration;
+        os->writeS32(pseudoEncodingStreamingModeAVCSW);
         os->writeS32(config.allowed_quality.min);
         os->writeS32(config.allowed_quality.max);
 

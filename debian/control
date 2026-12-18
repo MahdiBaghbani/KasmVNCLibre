@@ -16,7 +16,6 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, ${perl:Depends}, ssl-cert, xauth,
   libhash-merge-simple-perl, libscalar-list-utils-perl, liblist-moreutils-perl,
   libtry-tiny-perl, libdatetime-perl, libdatetime-timezone-perl, libgbm1,
   libavcodec61, libavutil59,
-Recommends: intel-media-va-driver-non-free [amd64]
 Suggests: systemd
 Provides: vnc-server
 Description: KasmVNC provides remote web-based access to a Desktop or application.

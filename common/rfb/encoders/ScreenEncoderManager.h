@@ -16,9 +16,10 @@
  * USA.
  */
 #pragma once
+#include <array>
 #include <tbb/task_arena.h>
 #include <vector>
-#include "KasmVideoConstants.h"
+#include "KasmVideoEncoders.h"
 #include "VideoEncoder.h"
 #include "rfb/Encoder.h"
 #include "rfb/ffmpeg.h"
@@ -46,8 +47,7 @@ namespace rfb {
         const FFmpeg &ffmpeg;
         VideoEncoderParams current_params;
 
-        KasmVideoEncoders::EncoderConfig base_video_encoder;
-        KasmVideoEncoders::EncoderConfigs available_encoders;
+        KasmVideoEncoders::Encoder base_video_encoder;
         std::string error;
 
         [[nodiscard]] VideoEncoder *add_encoder(const Screen &layout) const;
@@ -83,8 +83,8 @@ namespace rfb {
             return screens.end();
         }
 
-        explicit ScreenEncoderManager(const FFmpeg &ffmpeg_, const KasmVideoEncoders::EncoderConfig &encoder,
-            const KasmVideoEncoders::EncoderConfigs &encoders, SConnection *conn, VideoEncoderParams params);
+        explicit ScreenEncoderManager(const FFmpeg &ffmpeg_, KasmVideoEncoders::Encoder encoder, SConnection *conn,
+            VideoEncoderParams params);
         ~ScreenEncoderManager() override;
 
         ScreenEncoderManager(const ScreenEncoderManager &) = delete;
@@ -93,11 +93,10 @@ namespace rfb {
         ScreenEncoderManager &operator=(ScreenEncoderManager &&) = delete;
 
         void clear();
-        void set_params(const KasmVideoEncoders::EncoderConfig &encoder, const KasmVideoEncoders::EncoderConfigs &encoders,
-            VideoEncoderParams params);
+        void set_params(KasmVideoEncoders::Encoder encoder, VideoEncoderParams params);
 
         bool sync_layout(const ScreenSet &layout, const Region &region);
-        [[nodiscard]] KasmVideoEncoders::EncoderConfig get_encoder_config() const {
+        [[nodiscard]] KasmVideoEncoders::Encoder get_encoder() const {
             return base_video_encoder;
         }
 

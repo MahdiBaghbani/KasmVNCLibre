@@ -72,7 +72,6 @@ namespace rfb {
         static IntParameter groupOfPicture;
         static StringParameter videoPreset;
         static IntParameter videoThreads;
-        static StringParameter driNode;
         static IntParameter udpFullFrameFrequency;
         static IntParameter udpPort;
         static StringParameter kasmPasswordFile;

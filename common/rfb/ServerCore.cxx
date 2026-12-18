@@ -293,10 +293,6 @@ rfb::IntParameter rfb::Server::videoThreads
 ("VideoThreads",
  "The number of x264 slice threads of the software video encoder; 0 lets x264 choose",
  0, 0, 16);
-rfb::StringParameter rfb::Server::driNode
-("drinode",
- "Path to the hardware acceleration device (e.g. /dev/dri/renderD128)",
- "");
 rfb::StringParameter rfb::Server::kasmPasswordFile
 ("KasmPasswordFile",
  "Password file for BasicAuth, created with the kasmvncpasswd utility.",
@@ -323,7 +319,7 @@ rfb::IntParameter rfb::Server::udpPort
 
 rfb::StringParameter rfb::Server::videoCodec
 ("videoCodec",
- "If set, use this codec to send a video stream for WebCodecs. Supported options: auto, h264, h264_vaapi, h265, h265_vaapi, av1, av1_vaapi",
+ "If set, send viewers that support it an H.264 video stream (libx264) for WebCodecs. The only value is h264",
  "");
 
 static void bandwidthPreset() {

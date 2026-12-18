@@ -90,30 +90,12 @@ namespace rfb {
   constexpr int pseudoEncodingKasmDisconnectNotify = -1885;
   constexpr int pseudoEncodingDirectMouse = -1884;
 
-    constexpr int pseudoEncodingHardwareProfile0 = -1170;
-    constexpr int pseudoEncodingHardwareProfile4 = -1166;
-
     constexpr int pseudoEncodingGOP1 = -1165;
     constexpr int pseudoEncodingGOP60 = -1105;
     constexpr int pseudoEncodingStreamingVideoQualityLevel0 = -1104;
     constexpr int pseudoEncodingStreamingVideoQualityLevel63 = -1041;
 
-     // AV1
-    constexpr int pseudoEncodingStreamingModeAV1QSV = -1040;
-    constexpr int pseudoEncodingStreamingModeAV1NVENC = -1039;
-    constexpr int pseudoEncodingStreamingModeAV1VAAPI = -1038;
-    constexpr int pseudoEncodingStreamingModeAV1SW = -1037;
-    constexpr int pseudoEncodingStreamingModeAV1 = -1036;
-     // h.265
-    constexpr int pseudoEncodingStreamingModeHEVCQSV = -1035;
-    constexpr int pseudoEncodingStreamingModeHEVCNVENC = -1034;
-    constexpr int pseudoEncodingStreamingModeHEVCVAAPI = -1033;
-    constexpr int pseudoEncodingStreamingModeHEVCSW = -1032;
-    constexpr int pseudoEncodingStreamingModeHEVC = -1031;
-     // h.264
-    constexpr int pseudoEncodingStreamingModeAVCQSV = -1030;
-    constexpr int pseudoEncodingStreamingModeAVCNVENC = -1029;
-    constexpr int pseudoEncodingStreamingModeAVCVAAPI = -1028;
+    // KasmVNCLibre: H.264 from libx264 is the only stream.
     constexpr int pseudoEncodingStreamingModeAVCSW = -1027;
     constexpr int pseudoEncodingStreamingModeAVC = -1026;
 

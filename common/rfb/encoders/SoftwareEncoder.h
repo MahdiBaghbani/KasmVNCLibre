@@ -33,23 +33,16 @@ namespace rfb {
         FFmpeg::PacketGuard pkt_guard;
         FFmpeg::ContextGuard ctx_guard;
 
-        KasmVideoEncoders::Encoder encoder;
         VideoEncoderParams current_params{};
-        uint8_t msg_codec_id;
-        uint8_t msg_codec_type_id;
 
         int64_t pts{};
         int bpp{};
         [[nodiscard]] bool init(int width, int height, VideoEncoderParams params);
 
-        template<typename T>
-        friend class EncoderBuilder;
-        SoftwareEncoder(Screen layout, const FFmpeg &ffmpeg, SConnection *conn, KasmVideoEncoders::Encoder encoder,
-                            VideoEncoderParams params);
     public:
-        // Sets up ctx for this encoder exactly as a viewer's stream uses it (Xvnc's self-test opens the same).
-        static bool configure(const FFmpeg &ffmpeg, AVCodecContext *ctx, KasmVideoEncoders::Encoder encoder,
-            const VideoEncoderParams &params, std::string &err);
+        SoftwareEncoder(Screen layout, const FFmpeg &ffmpeg, SConnection *conn, VideoEncoderParams params);
+        // Sets up ctx for libx264 exactly as a viewer's stream uses it (Xvnc's self-test opens the same).
+        static bool configure(const FFmpeg &ffmpeg, AVCodecContext *ctx, const VideoEncoderParams &params, std::string &err);
         bool isSupported() const override;
         void writeRect(const PixelBuffer *pb, const Palette &palette) override;
         void writeSolidRect(int width, int height, const PixelFormat &pf, const rdr::U8 *colour) override;

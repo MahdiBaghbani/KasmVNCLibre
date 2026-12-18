@@ -18,33 +18,22 @@
 #pragma once
 
 #include <array>
-#include <cstdint>
-#include <string>
-#include <variant>
-
-#include "KasmVideoEncoders.h"
 #include "rdr/types.h"
 
 namespace rfb {
+    // The H.264 stream's quality scale (CRF) and the presets offered to viewers.
     struct EncoderConfiguration {
-        struct CodecOption {
-            std::string name;
-            std::variant<rdr::S32, std::string> value;
-        };
-
         struct Range {
             rdr::S32 min{};
             rdr::S32 max{};
         };
 
-        static constexpr uint8_t MAX_PRESETS = 5;
         Range quality{};
         Range allowed_quality{};
-
-        // std::vector<CodecOption> codecOptions{};
-        std::array<rdr::S32, MAX_PRESETS> presets{};
+        std::array<rdr::S32, 5> presets{};
+        // AV_PROFILE_H264_CONSTRAINED_BASELINE
         rdr::S32 profile{};
-
-        static const EncoderConfiguration &get_configuration(KasmVideoEncoders::Encoder encoder);
     };
+
+    inline constexpr EncoderConfiguration h264_configuration{{0, 51}, {0, 50}, {9, 18, 25, 39, 50}, 66 | 1 << 9};
 } // namespace rfb

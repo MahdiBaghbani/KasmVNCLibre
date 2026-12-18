@@ -41,7 +41,6 @@
 #include <cstdint>
 #include <wordexp.h>
 
-#include "encoders/EncoderProbe.h"
 #include "kasmpasswd.h"
 
 using namespace rfb;
@@ -58,8 +57,7 @@ extern rfb::BoolParameter disablebasicauth;
 
 extern "C" char unixrelaynames[MAX_UNIX_RELAYS][MAX_UNIX_RELAY_NAME_LEN];
 
-VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s, const video_encoders::EncoderProbe &encoder_probe,
-                                   bool reverse)
+VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s, bool reverse)
   : upgradingToUdp(false), sock(s), reverseConnection(reverse),
     inProcessMessages(false),
     pendingSyncFence(false), syncFence(false), fenceFlags(0),
@@ -67,7 +65,7 @@ VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s, con
     losslessTimer(this), kbdLogTimer(this), binclipTimer(this),
     server(server_), updates(false),
     updateRenderedCursor(false), removeRenderedCursor(false),
-    continuousUpdates(false), encodeManager(this, &VNCServerST::encCache, FFmpeg::get(), encoder_probe),
+    continuousUpdates(false), encodeManager(this, &VNCServerST::encCache, FFmpeg::get()),
     needsPermCheck(false), pointerEventTime(0),
     clientHasCursor(false),
     accessRights(AccessDefault), startTime(time(nullptr)), frameTracking(false),
@@ -116,7 +114,7 @@ VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s, con
   gettimeofday(&lastClipboardOp, nullptr);
   gettimeofday(&lastKeyEvent, nullptr);
 
-  cp.available_encoders = encoder_probe.get_available_encoders();
+  cp.video_available = Server::videoCodec[0] && FFmpeg::get().is_available();
 
   server->clients.push_front(this);
 

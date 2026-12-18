@@ -145,8 +145,10 @@ namespace rfb {
     };
 
     bool kasmPassed[KASM_NUM_SETTINGS];
-      KasmVideoEncoders::EncoderConfig encoder_config{KasmVideoEncoders::Encoder::unavailable};
-      KasmVideoEncoders::EncoderConfigs available_encoders;
+      // This viewer's stream: libx264, or unavailable for images.
+      KasmVideoEncoders::Encoder encoder{KasmVideoEncoders::Encoder::unavailable};
+      // The server offers the H.264 stream (videoCodec set and libavcodec loaded).
+      bool video_available{};
 
   private:
 

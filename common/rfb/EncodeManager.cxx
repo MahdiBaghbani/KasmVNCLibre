@@ -45,7 +45,6 @@
 #include <rfb/ZRLEEncoder.h>
 #include <tbb/parallel_for.h>
 
-#include "encoders/EncoderProbe.h"
 #include "encoders/ScreenEncoderManager.h"
 #include "encoders/VideoEncoder.h"
 
@@ -167,10 +166,10 @@ static void updateMaxVideoRes(uint16_t *x, uint16_t *y) {
   }
 }
 
-EncodeManager::EncodeManager(SConnection *conn_, EncCache *encCache_, const FFmpeg& ffmpeg_, const video_encoders::EncoderProbe &encoder_probe_) :
+EncodeManager::EncodeManager(SConnection *conn_, EncCache *encCache_, const FFmpeg& ffmpeg_) :
     conn(conn_), dynamicQualityMin(-1), dynamicQualityOff(-1), areaCur(0), videoDetected(false), videoTimer(this),
     watermarkStats(0), maxEncodingTime(0), framesSinceEncPrint(0), ffmpeg(ffmpeg_), ffmpeg_available(ffmpeg.is_available()),
-    encoder_probe(encoder_probe_), encCache(encCache_)
+    encCache(encCache_)
 {
     encoders.resize(encoderClassMax, nullptr);
     activeEncoders.resize(encoderTypeMax, encoderRaw);
@@ -186,8 +185,7 @@ EncodeManager::EncodeManager(SConnection *conn_, EncCache *encCache_, const FFmp
 
     if (ffmpeg_available) {
         encoders[encoderKasmVideo] = new ScreenEncoderManager(ffmpeg,
-            encoder_probe.get_best_encoder(),
-            encoder_probe.get_available_encoders(),
+            KasmVideoEncoders::Encoder::h264_software,
             conn,
             {conn_->cp.width,
                 conn_->cp.height,
@@ -362,7 +360,7 @@ void EncodeManager::writeUpdate(const UpdateInfo& ui, const ScreenSet &layout, c
 
 bool EncodeManager::streaming() const
 {
-    return video_mode_available && conn->cp.encoder_config.encoder != KasmVideoEncoders::Encoder::unavailable;
+    return video_mode_available && conn->cp.encoder != KasmVideoEncoders::Encoder::unavailable;
 }
 
 void EncodeManager::writeLosslessRefresh(const Region& req,  const ScreenSet &layout, const PixelBuffer* pb,
@@ -459,7 +457,7 @@ void EncodeManager::doUpdate(bool allowLossy, const Region& changed_,
         video_mode = updateVideo(changed, layout, pb, fullRefreshRequested, reason);
         if (!video_mode) {
             // Nothing was written for the failed frame: this update goes out as images.
-            conn->cp.encoder_config = KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
+            conn->cp.encoder = KasmVideoEncoders::Encoder::unavailable;
             vlog.error("KasmVNCLibre: video encode failed, this client gets images: %s", reason.c_str());
             // The screen may still show video pixels: the idle lossless refresh repaints all of it.
             lossyRegion.assign_union(Region(pb->getRect()));
@@ -515,10 +513,9 @@ bool EncodeManager::updateVideo(const Region &changed, const ScreenSet &layout, 
         return false;
     }
 
-    if (screen_encoder_manager->get_encoder_config().encoder != conn->cp.encoder_config.encoder) {
+    if (screen_encoder_manager->get_encoder() != conn->cp.encoder) {
         screen_encoder_manager->clear();
-        screen_encoder_manager->set_params(conn->cp.encoder_config,
-            encoder_probe.get_available_encoders(),
+        screen_encoder_manager->set_params(conn->cp.encoder,
             {0,
                 0,
                 static_cast<uint8_t>(Server::frameRate),

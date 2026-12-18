@@ -603,30 +603,10 @@ At least this % of the screen must change for scroll detection to happen, defaul
 
 .TP
 .B \-videoCodec \fIcodec\fP
-Specifies the video codec to use for video streaming mode. Valid options are:
-.B auto
-(automatic selection),
-.B h264
-(H.264/AVC software encoding),
-.B h264_vaapi
-(H.264/AVC with VA-API hardware acceleration),
-.B avc
-(H.264/AVC software encoding),
-.B avc_vaapi
-(H.264/AVC with VA-API hardware acceleration),
-.B h265
-(H.265/HEVC software encoding),
-.B h265_vaapi
-(H.265/HEVC with VA-API hardware acceleration),
-.B hevc
-(H.265/HEVC software encoding),
-.B hevc_vaapi
-(H.265/HEVC with VA-API hardware acceleration),
-.B av1
-(AV1 software encoding),
-.B av1_vaapi
-(AV1 with VA-API hardware acceleration).
-Default is auto.
+If set, viewers that support it get an H.264 video stream encoded with libx264.
+The only value is
+.B h264 .
+Any other value stops Xvnc at start. Default is unset (images only).
 
 .TP
 .B \-VideoQualityCRFCQP \fIquality\fP

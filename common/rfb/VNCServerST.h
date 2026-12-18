@@ -36,7 +36,6 @@
 #include <rfb/Timer.h>
 #include <rfb/VNCServer.h>
 #include <rfb/encoders/KasmVideoConstants.h>
-#include <rfb/encoders/EncoderProbe.h>
 #include <string>
 
 namespace rfb {
@@ -56,7 +55,7 @@ namespace rfb {
     // -=- Constructors
 
     //   Create a server exporting the supplied desktop.
-    VNCServerST(const char* name_, SDesktop* desktop_, const video_encoders::EncoderProbe &encoder_probe);
+    VNCServerST(const char* name_, SDesktop* desktop_);
     virtual ~VNCServerST();
 
 
@@ -334,7 +333,6 @@ namespace rfb {
 
     bool sendWatermark;
     bool updateScreenshot{false};
-    const video_encoders::EncoderProbe &encoder_probe;
   };
 
 };

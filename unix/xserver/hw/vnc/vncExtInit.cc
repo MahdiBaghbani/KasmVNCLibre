@@ -41,7 +41,6 @@
 #include <network/TcpSocket.h>
 #include <network/UnixSocket.h>
 
-#include <rfb/encoders/EncoderProbe.h>
 #include <rfb/encoders/SoftwareEncoder.h>
 #include "RandrGlue.h"
 #include "XorgGlue.h"
@@ -75,18 +74,17 @@ int vncInetdSock = -1;
 
 static std::vector<dlp_mimetype_t> dlp_mimetypes;
 
-// KasmVNCLibre: with a video codec configured, the H.264 encoder must open with exactly the
-// configuration a viewer's stream uses and encode frames at once; otherwise Xvnc does not start.
+// KasmVNCLibre: with a video codec configured, it must be h264, and libx264 must open with exactly
+// the configuration a viewer's stream uses and encode frames at once; otherwise Xvnc does not start.
 // Returns the reason it failed, empty on success.
-static std::string videoEncoderSelfTest(const video_encoders::EncoderProbe &probe)
+static std::string videoEncoderSelfTest()
 {
+  if (strcmp(Server::videoCodec, "h264") != 0)
+    return std::string("videoCodec is ") + (const char *) Server::videoCodec + ", the only codec is h264";
+
   auto &ffmpeg = FFmpeg::get();
   if (!ffmpeg.is_available())
     return ffmpeg.get_load_error();
-
-  const auto best = probe.get_best_encoder().encoder;
-  if (best != KasmVideoEncoders::Encoder::h264_software)
-    return std::string("the best encoder is ") + KasmVideoEncoders::to_string(best) + ", not libx264";
 
   const AVCodec *codec = ffmpeg.avcodec_find_encoder_by_name("libx264");
   if (!codec)
@@ -103,7 +101,7 @@ static std::string videoEncoderSelfTest(const video_encoders::EncoderProbe &prob
                                   static_cast<uint8_t>(Server::groupOfPicture),
                                   static_cast<uint8_t>(Server::videoQualityCRFCQP)};
   std::string err;
-  if (!SoftwareEncoder::configure(ffmpeg, ctx.get(), best, params, err))
+  if (!SoftwareEncoder::configure(ffmpeg, ctx.get(), params, err))
     return err;
 
   if (int e = ffmpeg.avcodec_open2(ctx.get(), codec, nullptr); e < 0)
@@ -369,25 +367,8 @@ void vncExtensionInit(void)
         CharArray desktopNameStr(desktopName.getData());
         PixelFormat pf = vncGetPixelFormat(scr);
 
-        std::vector<std::string_view> parsed_codecs;
-        const char *codec_cli_arg = Server::videoCodec;
-        if (codec_cli_arg[0]) {
-            parsed_codecs = SupportedVideoEncoders::parse(codec_cli_arg);
-            std::erase_if(parsed_codecs, [](const auto &codec) {
-                const auto not_supported = !SupportedVideoEncoders::is_supported(codec);
-                if (not_supported) {
-                    std::string str{codec};
-                    vlog.info("Unknown codec %s skipped", str.c_str());
-                }
-                return not_supported;
-            });
-        }
-
-        const char *dri_node = Server::driNode;
-        const auto &probe = video_encoders::EncoderProbe::get(FFmpeg::get(), parsed_codecs, dri_node && strlen(dri_node) > 0 ? dri_node : nullptr);
-
-        if (scr == 0 && codec_cli_arg[0]) {
-          const std::string err = videoEncoderSelfTest(probe);
+        if (scr == 0 && Server::videoCodec[0]) {
+          const std::string err = videoEncoderSelfTest();
           if (!err.empty()) {
             vlog.error("KasmVNCLibre: video encoder unavailable: %s", err.c_str());
             vncFatalError("KasmVNCLibre: video encoder unavailable: %s\n", err.c_str());
@@ -402,8 +383,7 @@ void vncExtensionInit(void)
                                           vncGetScreenWidth(),
                                           vncGetScreenHeight(),
                                           vncFbptr[scr],
-                                          vncFbstride[scr],
-                                          probe);
+                                          vncFbstride[scr]);
         vlog.info("created VNC server for screen %d", scr);
 
         if (scr == 0 && vncInetdSock != -1 && listeners.empty()) {

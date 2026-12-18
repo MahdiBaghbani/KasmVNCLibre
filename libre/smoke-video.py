@@ -3,7 +3,7 @@
 
 Expects Xvnc on DISPLAY :1 started with the chart's stream params (CHART), -IgnoreClientSettingsKasm 1,
 -desktop smoke, websocketPort PORT, a kasmpasswd owner USER/PASS and its log in /tmp/xvnc.log.
-Step 9 starts Xvnc :3, step 10 Xvnc :4; step 11 installs ffmpeg, so it runs last.
+Step 9 starts Xvnc :3, step 10 Xvnc :5 and :4; step 11 installs ffmpeg, so it runs last.
 A failed step prints FAIL and the next step still runs; any failure exits non-zero.
 Usage: smoke-video.py PORT USER PASS DEB
 """
@@ -12,7 +12,7 @@ import glob, os, random, re, shutil, signal, subprocess, sys, threading, time
 from Xlib import X, display
 
 import smoke_rfb
-from smoke_rfb import check, xvnc_cmd, MODE_IMAGE, MODE_H264, MODE_HEVC
+from smoke_rfb import check, xvnc_cmd, MODE_IMAGE, MODE_H264, MODE_UNOFFERED
 
 PORT, USER, PASS, DEB = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 AUTH = smoke_rfb.basic(USER, PASS)
@@ -95,10 +95,13 @@ def step1():
     check({"libavcodec61", "libavutil59"} <= names, "Depends has libavcodec61 and libavutil59")
     check(not any(n.startswith(("libavformat", "libswscale")) for n in names),
           "Depends has no libavformat or libswscale")
+    check(not any(n.startswith(("libva", "libdrm")) for n in names), "Depends has no libva or libdrm")
+    recommends = subprocess.run(["dpkg-deb", "-f", DEB, "Recommends"], capture_output=True, text=True).stdout
+    check("va-driver" not in recommends, f"Recommends no VA driver ({recommends.strip()!r})")
 
 
 def step2():
-    # The package defaults (codec auto, max_frame_rate 60) must not add a second value for any of them.
+    # The package defaults (codec h264, max_frame_rate 60) must not add a second value for any of them.
     argv = xvnc_cmd(*CHART)
     for name, value in zip(CHART[::2], CHART[1::2]):
         check(argv.count(name) == 1 and argv[argv.index(name) + 1] == value
@@ -107,11 +110,18 @@ def step2():
 
 
 def step3():
-    ready = [ln for ln in open(LOG, errors="replace") if "KasmVNCLibre: video encoder ready" in ln]
+    lines = open(LOG, errors="replace").readlines()
+    ready = [ln for ln in lines if "KasmVNCLibre: video encoder ready" in ln]
     print("".join(ready), end="", flush=True)
     check(len(ready) == 1 and re.search(r"video encoder ready: libx264, libavcodec 61\.\d+\.\d+, preset veryfast, "
                                         r"tune zerolatency, threads 4, crf 28, gop 24, fps 24$", ready[0].rstrip()),
           "exactly one ready line with the chart values")
+    # No GPU encoder probe: started with -drinode as vncserver passes it, the start logs no FFmpeg,
+    # CUDA or VA line before the ready line.
+    before = lines[:lines.index(ready[0])] if ready else lines
+    noisy = [ln for ln in before if re.search(r"ffmpeg:|cuda|VA display|vaapi|libva|renderD|acceleration", ln, re.I)]
+    print("".join(noisy), end="", flush=True)
+    check(not noisy, f"no FFmpeg, CUDA or VA line before the ready line ({len(noisy)})")
 
 
 state = {}
@@ -170,7 +180,7 @@ def step5():
 def step6():
     v = state["viewer"]
     before = log_count("client stream mode image")
-    t0 = switch(v, MODE_HEVC)
+    t0 = switch(v, MODE_UNOFFERED)
     time.sleep(1)
     check(not video_after(v, t0), "-1032 (not offered): no video frame within 1 s")
     check(any(t > t0 for t, *_ in v.images), "-1032: image rects arrive")
@@ -301,6 +311,17 @@ def step9():
 
 
 def step10():
+    log = "/tmp/xvnc5.log"
+    x5 = start_xvnc(5, 6905, log, "-geometry", "800x600", *CHART[:1], "hevc", *CHART[2:])
+    try:
+        rc = x5.wait(10)
+    except subprocess.TimeoutExpired:
+        x5.kill()
+        rc = None
+    check(rc not in (None, 0), f"Xvnc with -videoCodec hevc exits non-zero within 10 s (rc {rc})")
+    check(log_count("video encoder unavailable: videoCodec is hevc, the only codec is h264", log) > 0,
+          "log: videoCodec is hevc, the only codec is h264")
+
     aside = "/tmp/libavcodec-aside"
     os.makedirs(aside, exist_ok=True)
     moved = []

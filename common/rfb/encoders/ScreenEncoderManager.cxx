@@ -24,19 +24,18 @@
 #include <sys/stat.h>
 #include <tbb/parallel_for_each.h>
 #include "VideoEncoder.h"
-#include "VideoEncoderFactory.h"
+#include "SoftwareEncoder.h"
 
 namespace rfb {
     static LogWriter vlog("ScreenEncoderManager");
 
     template<uint8_t T>
-    ScreenEncoderManager<T>::ScreenEncoderManager(const FFmpeg &ffmpeg_, const KasmVideoEncoders::EncoderConfig &encoder,
-        const KasmVideoEncoders::EncoderConfigs &encoders, SConnection *conn, VideoEncoderParams params) :
+    ScreenEncoderManager<T>::ScreenEncoderManager(const FFmpeg &ffmpeg_, KasmVideoEncoders::Encoder encoder, SConnection *conn,
+        VideoEncoderParams params) :
         Encoder(conn, encodingKasmVideo, static_cast<EncoderFlags>(EncoderUseNativePF | EncoderLossy), -1),
         ffmpeg(ffmpeg_),
         current_params(params),
-        base_video_encoder(encoder),
-        available_encoders(encoders) {
+        base_video_encoder(encoder) {
         screens_to_refresh.reserve(T);
         arena.initialize(MAX_SCREENS);
     }
@@ -49,39 +48,26 @@ namespace rfb {
     template<uint8_t T>
     void ScreenEncoderManager<T>::clear() {
         current_params = {};
-        base_video_encoder = KasmVideoEncoders::EncoderConfig{KasmVideoEncoders::Encoder::unavailable};
-        available_encoders.clear();
+        base_video_encoder = KasmVideoEncoders::Encoder::unavailable;
         screens_to_refresh.clear();
         clear_screens(mask);
     }
 
     template<uint8_t T>
-    void ScreenEncoderManager<T>::set_params(const KasmVideoEncoders::EncoderConfig &encoder,
-        const KasmVideoEncoders::EncoderConfigs &encoders, VideoEncoderParams params) {
+    void ScreenEncoderManager<T>::set_params(KasmVideoEncoders::Encoder encoder, VideoEncoderParams params) {
         base_video_encoder = encoder;
-        available_encoders = encoders;
         current_params = params;
     }
 
 
     template<uint8_t T>
     VideoEncoder *ScreenEncoderManager<T>::add_encoder(const Screen &layout) const {
-        VideoEncoder *encoder{};
         try {
-            encoder = create_encoder(layout, &ffmpeg, conn, base_video_encoder.encoder, base_video_encoder.dri_path.c_str(), current_params);
+            return new SoftwareEncoder(layout, ffmpeg, conn, current_params);
         } catch (const std::exception &e) {
-            if (base_video_encoder.encoder != KasmVideoEncoders::Encoder::h264_software) {
-                vlog.error("Attempting fallback to software encoder due to error: %s", e.what());
-                try {
-                    encoder = create_encoder(layout, &ffmpeg, conn, KasmVideoEncoders::Encoder::h264_software, nullptr, current_params);
-                } catch (const std::exception &exception) {
-                    vlog.error("Failed to create software encoder: %s", exception.what());
-                }
-            } else
-                vlog.error("Failed to create software encoder: %s", e.what());
+            vlog.error("Failed to create software encoder: %s", e.what());
+            return nullptr;
         }
-
-        return encoder;
     }
 
     template<uint8_t T>

@@ -30,15 +30,11 @@
 static rfb::LogWriter vlog("SoftwareEncoder");
 
 namespace rfb {
-    SoftwareEncoder::SoftwareEncoder(Screen layout_, const FFmpeg &ffmpeg_, SConnection *conn, KasmVideoEncoders::Encoder encoder_,
-                                             VideoEncoderParams params) :
-        VideoEncoder(layout_.id, conn), layout(layout_),
-        ffmpeg(ffmpeg_), encoder(encoder_), current_params(params), msg_codec_id(KasmVideoEncoders::to_msg_id(encoder)),
-        msg_codec_type_id(pseudoEncodingStreamingModeJpegWebp - KasmVideoEncoders::to_encoding(encoder)) {
-        const auto *enc_name = KasmVideoEncoders::to_string(encoder);
-        codec = ffmpeg.avcodec_find_encoder_by_name(enc_name);
+    SoftwareEncoder::SoftwareEncoder(Screen layout_, const FFmpeg &ffmpeg_, SConnection *conn, VideoEncoderParams params) :
+        VideoEncoder(layout_.id, conn), layout(layout_), ffmpeg(ffmpeg_), current_params(params) {
+        codec = ffmpeg.avcodec_find_encoder_by_name("libx264");
         if (!codec)
-            throw std::runtime_error(fmt::format("Could not find {} encoder", enc_name));
+            throw std::runtime_error("Could not find the libx264 encoder");
 
         auto *frame = ffmpeg.av_frame_alloc();
         if (!frame) {
@@ -149,20 +145,19 @@ namespace rfb {
 
         auto *os = conn->getOutStream(conn->cp.supportsUdp);
         os->writeU8(layout.id);
-        os->writeU8(msg_codec_id);
-        os->writeU8(msg_codec_type_id);
+        os->writeU8(kasmVideoH264);
+        os->writeU8(pseudoEncodingStreamingModeJpegWebp - pseudoEncodingStreamingModeAVCSW);
         os->writeU8(pkt->flags & AV_PKT_FLAG_KEY);
         encoders::write_compact(os, pkt->size);
         os->writeBytes(&pkt->data[0], pkt->size);
-        DEBUG_LOG(vlog, "Screen id %d, codec %d, frame size:  %d", layout.id, msg_codec_id, pkt->size);
+        DEBUG_LOG(vlog, "Screen id %d, frame size:  %d", layout.id, pkt->size);
 
         ffmpeg.av_packet_unref(pkt);
     }
 
     void SoftwareEncoder::writeSolidRect(int width, int height, const PixelFormat &pf, const rdr::U8 *colour) {}
 
-    bool SoftwareEncoder::configure(const FFmpeg &ffmpeg, AVCodecContext *ctx, KasmVideoEncoders::Encoder encoder,
-        const VideoEncoderParams &params, std::string &err) {
+    bool SoftwareEncoder::configure(const FFmpeg &ffmpeg, AVCodecContext *ctx, const VideoEncoderParams &params, std::string &err) {
         ctx->time_base = {1, params.frame_rate};
         ctx->framerate = {params.frame_rate, 1};
         ctx->gop_size = params.group_of_picture; // interval between I-frames
@@ -172,7 +167,7 @@ namespace rfb {
         ctx->coded_height = params.height;
         ctx->pix_fmt = AV_PIX_FMT_YUV420P;
         ctx->max_b_frames = 0; // No B-frames for immediate output
-        ctx->profile = EncoderConfiguration::get_configuration(encoder).profile;
+        ctx->profile = h264_configuration.profile;
 
         const char *preset = Server::videoPreset;
         const auto set = [&](const char *name, const char *value) {
@@ -182,10 +177,7 @@ namespace rfb {
             return false;
         };
 
-        if (encoder == KasmVideoEncoders::Encoder::av1_software) {
-            if (!set("preset", "12") || !set("svtav1-params", "rtc=1"))
-                return false;
-        } else if (!set("tune", "zerolatency") || !set("preset", preset))
+        if (!set("tune", "zerolatency") || !set("preset", preset))
             return false;
 
         if (ffmpeg.av_opt_set_int(ctx->priv_data, "crf", params.quality, 0) < 0) {
@@ -214,7 +206,7 @@ namespace rfb {
 
         ctx_guard.reset(ctx);
 
-        if (!configure(ffmpeg, ctx, encoder, current_params, error))
+        if (!configure(ffmpeg, ctx, current_params, error))
             return false;
 
         auto *frame = frame_guard.get();

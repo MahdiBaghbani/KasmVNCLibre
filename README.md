@@ -207,7 +207,7 @@ encoding:
     webp_encoding_time: 30
 
   video_streaming_mode:
-    codec: auto
+    codec: h264
     quality: 17
     gop: 24
 
@@ -241,7 +241,7 @@ command_line:
   - Webp image compression for better bandwidth usage
   - Automatic mixing of webp and jpeg based on CPU availability on server
   - Multi-threaded image encoding for smoother frame rate for servers with more cores
-  - WebCodecs video streaming with H.264, H.265, and AV1 support
+  - WebCodecs video streaming with H.264 (libx264)
   - WebRTC UDP Transit
   - Lossless QOI Image format for Local LAN
   - [Full screen video detection](https://github.com/kasmtech/KasmVNC/wiki/Video-Rendering-Options#video-mode), goes into configurable video mode for better full screen videoo playback performance.

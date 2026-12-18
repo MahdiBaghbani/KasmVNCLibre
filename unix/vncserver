@@ -2091,9 +2091,8 @@ sub DefineConfigToCLIConversion {
         configKeys => [
           KasmVNC::ConfigKey->new({
             name => "encoding.video_streaming_mode.codec",
-            validator => KasmVNC::PatternValidator->new({
-              pattern => qr/^\w+(?:,\w+)*$/,
-              errorMessage => "must be a comma-separated list of codec names, without spaces"
+            validator => KasmVNC::EnumValidator->new({
+              allowedValues => [qw(h264)]
             })
           })
         ]
