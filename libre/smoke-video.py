@@ -187,24 +187,78 @@ def step6():
     check(log_count("client stream mode image") == before + 1, "log: client stream mode image")
 
 
+# A gate transition must send the desktop name only. The wakeup path refreshes within about one frame,
+# so W (12 frame intervals at 24 fps) is long enough; the send_full_frame control proves it in each run.
+W = 0.5
+
+
+def log_lines(start, pattern=r"Input gate|client stream mode|video encode failed"):
+    with open(LOG, errors="replace") as f:
+        return [ln.rstrip() for ln in f.readlines()[start:] if re.search(pattern, ln)]
+
+
+def gate_diagnostics(v, t_call, n_video, n_images, log_start):
+    t_name = v.names[-1][0] if v.names else None
+    for t, key, payload in v.video[n_video:]:
+        after_name = f"{t - t_name:+.3f}" if t_name is not None else "n/a"
+        print(f"  stray video frame: {t - t_call:+.3f} s after the gate call, {after_name} s after the name, "
+              f"{'K' if key else 'P'}, {len(payload)} bytes", flush=True)
+    stray = v.images[n_images:]
+    if stray:
+        print(f"  {len(stray)} image rects, {sum(w * h for *_, w, h in stray)} px, "
+              f"first {stray[0][0] - t_call:+.3f} s after the gate call", flush=True)
+    before = [t for t, *_ in v.images[:n_images]]
+    print(f"  last image rect before the call: {f'{before[-1] - t_call:+.3f} s' if before else 'none'}", flush=True)
+    print("  names:", [(round(t - t_call, 3), n) for t, n in v.names[-3:]], flush=True)
+    for ln in log_lines(log_start):
+        print("  log:", ln, flush=True)
+
+
+def gate_sends_name_only(mode, label, seq):
+    """A full-screen viewer in mode on a static screen: a gate open and a gate close each send the
+    desktop name and no pixel rect within W; /api/send_full_frame sends one within W (the control)."""
+    log_start = len(open(LOG, errors="replace").readlines())
+    v = smoke_rfb.Viewer(PORT, AUTH, encodings=encs(mode), full=True)
+    v.start_reader()
+    try:
+        stream = v.video if mode == MODE_H264 else v.images
+        last = lambda: max([t for t, *_ in v.video[-1:] + v.images[-1:]] or [0])
+        check(wait_for(lambda: stream, 5), f"{label}: the first update arrives")
+        check(wait_for(lambda: time.monotonic() - last() > 1.0, 15, 0.05), f"{label}: screen is static")
+        # A failed earlier variant may leave the gate open for its 2 s lease.
+        check(v.wait_name(PAUSED, 3.0), f"{label}: the gate is closed, paused name ({v.name!r})")
+        for what, ttl, is_open, name in (("open", 2000, True, NAME), ("close", 0, False, PAUSED)):
+            n_video, n_images = len(v.video), len(v.images)
+            st, js = smoke_rfb.gate(PORT, AUTH, ttl, seq)
+            t_call = time.monotonic()
+            seq += 1
+            check(st == 200 and js["open"] is is_open, f"{label}: gate {what} ({js})")
+            check(v.wait_name(name, 1.0), f"{label}: name {name!r} within 1 s of the gate {what} ({v.name!r})")
+            stray = wait_for(lambda: len(v.video) > n_video or len(v.images) > n_images, W)
+            if stray:
+                gate_diagnostics(v, t_call, n_video, n_images, log_start)
+            check(not stray, f"{label}: no pixel rect within {W} s after the gate {what} name")
+        n = len(stream)
+        st, _ = smoke_rfb.api_get(PORT, "/api/send_full_frame", AUTH)
+        t_call = time.monotonic()
+        check(st == 200 and wait_for(lambda: len(stream) > n, W),
+              f"{label}: control, /api/send_full_frame sends pixels within {W} s "
+              f"({[round(t - t_call, 3) for t, *_ in stream[n:]]})")
+        check(v.reader_error is None, f"{label}: viewer stream stayed in sync ({v.reader_error!r})")
+    finally:
+        v.close()
+
+
 def step7():
-    v, drawer = state["viewer"], state["drawer"]
-    drawer.end()
-    t_sw = switch(v, MODE_H264)
-    # Static screen: no frame for 1 s after the switch (a frame of the last drawing may still follow it).
-    check(wait_for(lambda: time.monotonic() - max([t_sw] + [f[0] for f in v.video[-1:]]) > 1.0, 10, 0.1),
-          "screen is static")
-    n_video = len(v.video)
-    check(v.name == PAUSED, f"the gate is closed: paused name ({v.name!r})")
-    st, js = smoke_rfb.gate(PORT, AUTH, 2000, 10001)
-    check(st == 200 and js["open"] is True, f"gate opened ({js})")
-    check(v.wait_name(NAME, 1.0), f"idle video viewer: plain name within 1 s ({v.name!r})")
-    st, js = smoke_rfb.gate(PORT, AUTH, 0, 10002)
-    check(st == 200 and js["open"] is False, f"gate closed ({js})")
-    check(v.wait_name(PAUSED, 1.0), f"idle video viewer: paused name within 1 s ({v.name!r})")
-    check(len(v.video) == n_video, "no video frame between the name updates")
-    check(v.reader_error is None, f"viewer stream stayed in sync ({v.reader_error!r})")
-    v.close()
+    state["drawer"].end()
+    state["viewer"].close()
+    failed = False
+    for mode, label, seq in ((MODE_IMAGE, "idle image viewer", 10001), (MODE_H264, "idle video viewer", 10011)):
+        try:
+            gate_sends_name_only(mode, label, seq)
+        except SystemExit:
+            failed = True
+    check(not failed, "both idle viewers got the desktop name only")
 
 
 def step8():
