@@ -194,8 +194,6 @@ EncodeManager::EncodeManager(SConnection *conn_, EncCache *encCache_, const FFmp
                 static_cast<uint8_t>(Server::videoQualityCRFCQP)});
     }
 
-    video_mode_available = ffmpeg_available && Server::videoCodec[0];
-
     webpBenchResult = ((TightWEBPEncoder *) encoders[encoderTightWEBP])->benchmark();
     vlog.info("WEBP benchmark result: %u ms", webpBenchResult);
 
@@ -360,7 +358,7 @@ void EncodeManager::writeUpdate(const UpdateInfo& ui, const ScreenSet &layout, c
 
 bool EncodeManager::streaming() const
 {
-    return video_mode_available && conn->cp.encoder != KasmVideoEncoders::Encoder::unavailable;
+    return conn->cp.video_available && conn->cp.encoder != KasmVideoEncoders::Encoder::unavailable;
 }
 
 void EncodeManager::writeLosslessRefresh(const Region& req,  const ScreenSet &layout, const PixelBuffer* pb,
@@ -713,7 +711,7 @@ int EncodeManager::computeNumRects(const Region& changed)
 
     // No split necessary?
     if ((((w*h) < SubRectMaxArea) && (w < SubRectMaxWidth)) ||
-        (videoDetected && !video_mode_available && !encoders[encoderTightWEBP]->isSupported())) {
+        (videoDetected && !conn->cp.video_available && !encoders[encoderTightWEBP]->isSupported())) {
       numRects += 1;
       continue;
     }
@@ -1205,7 +1203,7 @@ void EncodeManager::writeRects(const Region& changed, const PixelBuffer* pb,
     updateVideoStats(rects, pb);
   }
 
-  if (videoDetected && !video_mode_available) {
+  if (videoDetected && !conn->cp.video_available) {
     rects.clear();
     rects.push_back(pb->getRect());
   }
@@ -1221,7 +1219,7 @@ void EncodeManager::writeRects(const Region& changed, const PixelBuffer* pb,
 
     // No split necessary?
     if ((((w*h) < SubRectMaxArea) && (w < SubRectMaxWidth)) ||
-        (videoDetected && !video_mode_available && !encoders[encoderTightWEBP]->isSupported())) {
+        (videoDetected && !conn->cp.video_available && !encoders[encoderTightWEBP]->isSupported())) {
       subrects.push_back(rect);
       trackRectQuality(rect);
       continue;
@@ -1266,7 +1264,7 @@ void EncodeManager::writeRects(const Region& changed, const PixelBuffer* pb,
   gettimeofday(&scalestart, NULL);
 
   const PixelBuffer *scaledpb = NULL;
-  if (videoDetected && !video_mode_available &&
+  if (videoDetected && !conn->cp.video_available &&
       (maxVideoX < pb->getRect().width() || maxVideoY < pb->getRect().height())) {
     const float xdiff = maxVideoX / (float) pb->getRect().width();
     const float ydiff = maxVideoY / (float) pb->getRect().height();
@@ -1434,7 +1432,7 @@ uint8_t EncodeManager::getEncoderType(const Rect& rect, const PixelBuffer *pb,
     struct timeval start;
     gettimeofday(&start, NULL);
 
-    if (encCache && video_mode_available) {
+    if (encCache && conn->cp.video_available) {
       // nop, send this as a skip rect
     } else if (encCache->enabled &&
         (data = encCache->get(activeEncoders[encoderFullColour],

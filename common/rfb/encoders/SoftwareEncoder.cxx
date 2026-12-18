@@ -167,7 +167,6 @@ namespace rfb {
         ctx->coded_height = params.height;
         ctx->pix_fmt = AV_PIX_FMT_YUV420P;
         ctx->max_b_frames = 0; // No B-frames for immediate output
-        ctx->profile = h264_configuration.profile;
 
         const char *preset = Server::videoPreset;
         const auto set = [&](const char *name, const char *value) {

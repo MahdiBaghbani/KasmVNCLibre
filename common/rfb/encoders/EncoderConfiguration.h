@@ -31,9 +31,7 @@ namespace rfb {
         Range quality{};
         Range allowed_quality{};
         std::array<rdr::S32, 5> presets{};
-        // AV_PROFILE_H264_CONSTRAINED_BASELINE
-        rdr::S32 profile{};
     };
 
-    inline constexpr EncoderConfiguration h264_configuration{{0, 51}, {0, 50}, {9, 18, 25, 39, 50}, 66 | 1 << 9};
+    inline constexpr EncoderConfiguration h264_configuration{{0, 51}, {0, 50}, {9, 18, 25, 39, 50}};
 } // namespace rfb

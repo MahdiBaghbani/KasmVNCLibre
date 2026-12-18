@@ -225,7 +225,6 @@ namespace rfb {
 
     const FFmpeg &ffmpeg;
     bool ffmpeg_available;
-    bool video_mode_available{false};
 
     EncCache *encCache;
 

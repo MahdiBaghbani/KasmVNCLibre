@@ -898,7 +898,7 @@ index b3bee2fa..9478459c 100644
          encs.push(encodings.pseudoEncodingStreamingVideoQualityLevel0 + this.videoStreamQuality);
          encs.push(this.streamMode);
 diff --git a/index.html b/index.html
-index ed72bacc..67bba7d8 100644
+index ed72bacc..1543dd4b 100644
 --- a/index.html
 +++ b/index.html
 @@ -359,15 +359,6 @@
@@ -917,3 +917,19 @@ index ed72bacc..67bba7d8 100644
                                          <ul id="noVNC_setting_render_mode_image_quality_group">
                                              <li>
                                                  <label for="noVNC_setting_video_quality">Preset Modes:</label>
+@@ -457,15 +448,6 @@
+                                             </li>
+                                         </ul>
+                                         <ul id="noVNC_setting_render_mode_video_quality_group" style="display: none;">
+-<!--                                            <li>-->
+-<!--                                                <label for="noVNC_setting_hw_encoder_profile">Profile:-->
+-<!--                                                    <select id="noVNC_setting_hw_encoder_profile" name="vncProfile">-->
+-<!--                                                        <option value="0">High</option>-->
+-<!--                                                        <option value="1">Baseline</option>-->
+-<!--                                                        <option value="2">Main</option>-->
+-<!--                                                    </select>-->
+-<!--                                                </label>-->
+-<!--                                            </li>-->
+                                             <li>
+                                                 <label for="noVNC_setting_video_rendering_mode">Video renderer:</label>
+                                                 <select id="noVNC_setting_video_rendering_mode" name="vncVideoRenderingMode">
