@@ -146,7 +146,8 @@ class Viewer:
         """Returns the (reason, result, w, h) of every ExtendedDesktopSize rect in the message.
 
         A DesktopName rect updates self.name and appends to self.names; a KasmVideo frame rect
-        appends to self.video, any other pixel rect to self.images.
+        appends to self.video, any other pixel rect to self.images. Session user joined/left
+        messages are skipped.
         """
         t = self.read(1)[0]
         if t == 0:
@@ -179,6 +180,11 @@ class Viewer:
             return []
         if t == 3:
             self.read(3)
+            self.read(struct.unpack(">I", self.read(4))[0])
+            return []
+        if t in (253, 254):
+            # A session user joined or left (U32 length, name): the previous step's viewer may
+            # still be closing when the next one connects.
             self.read(struct.unpack(">I", self.read(4))[0])
             return []
         raise ValueError(f"unexpected server message {t}")
